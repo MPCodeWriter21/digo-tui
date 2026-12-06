@@ -333,11 +333,9 @@ tigo -c delete <junk-id>
 1. `tigo -c create ...` → capture the id → `git add .tigo/<id>` → commit
    `tigo(<id>): create task "..."`.
 2. Implement the change (usually in a submodule branch).
-3. Merge the submodule branch into its mainline, pin the submodule in the
-   superproject.
-4. `tigo -c close <id>` → `git add .tigo/<id>` → commit
+3. `tigo -c close <id>` → `git add .tigo/<id>` → commit
    `tigo(<id>): close task (...)` — the same commit that completes the work.
-5. Mention the Task-ID in the code commit message (e.g. `fix: ... (Task <id>)`).
+4. Mention the Task-ID in the code commit message (e.g. `fix: ... (Task <id>)`).
 
 ## 8. Pitfalls
 
@@ -348,7 +346,6 @@ tigo -c delete <junk-id>
 | **Running tigo outside the repo root** | Tigo falls back to a scratch/demo store under the OS temp dir; the task never lands in `.tigo/` | `cd` to the repo root (where `.tigo/` lives) first |
 | **Inventing ids / hand-editing `.tigo/` paths** | Broken links, task not found | Ids are auto-generated; look them up with `tigo -c list` |
 | **`tigo -c list` shows open tasks only** | Closed tasks look "missing" (`show_closed: false` in `config.yaml`, and `--status` defaults to `open`) | Use `tigo -c list --status closed` or `--status *` |
-| **Closing a task before the work is merged** | The ticket says done while the fix is not in mainline | Close it in the superproject only after the submodule branch is merged |
 | **`--tags` on `edit` replaces the set** | Existing tags silently dropped | Always pass the full intended tag list |
 | **No locking between agents** | Two agents can create/edit/delete at the same time | Re-read `tigo -c list` before acting; never close or delete a task you did not create |
 | **Leaking secrets into a description** | Keys/tokens get committed with the ticket | Redact; refer to the env var name only |
