@@ -1,0 +1,7 @@
+sort_by: priority
+default_priority: 50
+frame_style: round
+show_closed: false
+due_color_enabled: true
+tag_sort_order: alphabetical
+file_watcher: true
