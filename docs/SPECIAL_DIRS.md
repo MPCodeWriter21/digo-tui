@@ -14,7 +14,7 @@ same way. Detection lives in `internal/special`, glyphs in `internal/icons`.
 | Go module | `go` | `go.mod` in the directory. |
 | Rust project | `rust` | `Cargo.toml` in the directory. |
 | VS Code configuration | `vscode` | `.vscode` with a settings, tasks, launch, extensions, or keybindings file; or a user directory with `settings.json` plus `keybindings.json` or `globalStorage`. |
-| Chrome profile | `chrome` | `Preferences` plus `History`, `Bookmarks`, `Cookies`, or `Login Data`. |
+| Chrome profile | `chrome` | `Preferences` plus `History`, `Bookmarks`, `Cookies`, or `Login Data`. A Chrome, Chromium, or Edge user-data root is also recognized when it has `Local State` and a `Default` directory with `Preferences`, `History`, `Bookmarks`, `Cookies`, or `Login Data`. |
 | Firefox profile | `firefox` | `prefs.js` plus `places.sqlite`. |
 | IPython profile | `ipython` | `.ipython` or `ipython` with `profile_default`, `ipython_config.py`, or `history.sqlite`. |
 | Cargo target | `cargo target` | A `target` directory with `CACHEDIR.TAG` and a `debug` or `release` directory. |

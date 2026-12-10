@@ -105,6 +105,23 @@ func TestDetectEditorAndBrowserProfiles(t *testing.T) {
 		}
 	})
 
+	t.Run("chrome user data", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "chrome-profile")
+		touch(t, filepath.Join(dir, "Local State"), "{}")
+		touch(t, filepath.Join(dir, "Default", "History"), "")
+		if got := Detect(dir); got != ChromeProfile {
+			t.Fatalf("Detect = %q, want %q", got, ChromeProfile)
+		}
+	})
+
+	t.Run("chrome user data without profile", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "chrome-profile")
+		touch(t, filepath.Join(dir, "Local State"), "{}")
+		if got := Detect(dir); got != None {
+			t.Fatalf("Detect = %q, want %q", got, None)
+		}
+	})
+
 	t.Run("firefox profile", func(t *testing.T) {
 		dir := t.TempDir()
 		touch(t, filepath.Join(dir, "prefs.js"), "// prefs\n")

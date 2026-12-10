@@ -127,7 +127,7 @@ func Detect(dir string) Kind {
 	if isVSCodeUser(dir) || name == ".vscode" {
 		return VSCode
 	}
-	if isChromeProfile(dir) {
+	if isChromeProfile(dir) || isChromeUserData(dir) {
 		return ChromeProfile
 	}
 	if isFirefoxProfile(dir) {
@@ -183,6 +183,20 @@ func isChromeProfile(dir string) bool {
 		return false
 	}
 	return hasAnyFile(dir, "History", "Bookmarks", "Cookies", "Login Data")
+}
+
+// isChromeUserData recognizes the Chrome, Chromium, and Edge user-data root.
+// The root holds Local State and a Default profile directory; the profile
+// markers themselves live one level below it.
+func isChromeUserData(dir string) bool {
+	if !isFile(filepath.Join(dir, "Local State")) {
+		return false
+	}
+	defaultDir := filepath.Join(dir, "Default")
+	if !isDir(defaultDir) {
+		return false
+	}
+	return hasAnyFile(defaultDir, "Preferences", "History", "Bookmarks", "Cookies", "Login Data")
 }
 
 func isFirefoxProfile(dir string) bool {

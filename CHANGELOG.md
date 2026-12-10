@@ -48,6 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is on a file. Choosing an entry switches tabs and starts the scan.
 - Per-tab help pages with a floating, bordered popup centered over the current
   screen. Screens expose their own shortcut lists through `HelpProvider`.
+- Chrome, Chromium, and Edge user-data roots (`Local State` plus a `Default`
+  profile directory) are recognized as Chrome profiles, so they keep the
+  browser icon and label.
 - Path copying in the Explorer, Duplicates, and Temp files screens: `y` copies
   the focused path, `Y` copies selected paths, and the status line reports the
   result. Clipboard backends cover Windows, macOS, and Linux.
