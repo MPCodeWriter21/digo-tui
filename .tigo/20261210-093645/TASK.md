@@ -1,6 +1,6 @@
 # Implement batch rename with regex and simple transforms
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 55
 - TAGS: v1, files, ui, batch
 
