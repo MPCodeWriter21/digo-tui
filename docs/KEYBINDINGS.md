@@ -24,7 +24,7 @@ shortcuts. Press `?` or `esc` to close it.
 | `space` | Select the focused entry |
 | `y` | Copy the focused path |
 | `Y` | Copy the selected paths, one per line; falls back to the focused path |
-| `A` / `esc` | Select all / clear the selection |
+| `A` / `esc` | Select all exact groups / clear the selection (fuzzy groups are skipped) |
 | `o` | Reveal the focused entry in the file manager |
 | `/` | Filter the current listing by name |
 | `f` / `c` | Search names / names and contents recursively |

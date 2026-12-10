@@ -35,6 +35,9 @@ func TestDefaults(t *testing.T) {
 	if cfg.Duplicates.MinSize != defaultMinBytes {
 		t.Fatalf("min size = %d, want %d", cfg.Duplicates.MinSize, defaultMinBytes)
 	}
+	if cfg.Duplicates.FuzzyThreshold != defaultFuzzyThreshold {
+		t.Fatalf("fuzzy threshold = %f, want %f", cfg.Duplicates.FuzzyThreshold, defaultFuzzyThreshold)
+	}
 	if !cfg.Temp.UseBuiltinPatterns {
 		t.Fatal("builtin temp patterns should default to true")
 	}
@@ -129,6 +132,8 @@ func TestValidate(t *testing.T) {
 		{name: "bad strategy", mutate: func(c *Config) { c.Duplicates.Strategy = "magic" }, want: "duplicates.strategy"},
 		{name: "negative sample", mutate: func(c *Config) { c.Duplicates.SampleBytes = -1 }, want: "sample_bytes"},
 		{name: "negative min size", mutate: func(c *Config) { c.Duplicates.MinSize = -1 }, want: "min_size"},
+		{name: "negative fuzzy threshold", mutate: func(c *Config) { c.Duplicates.FuzzyThreshold = -0.1 }, want: "fuzzy_threshold"},
+		{name: "fuzzy threshold above one", mutate: func(c *Config) { c.Duplicates.FuzzyThreshold = 1.1 }, want: "fuzzy_threshold"},
 		{name: "invalid temp pattern", mutate: func(c *Config) { c.Temp.Patterns = []string{"["} }, want: "temp.patterns"},
 		{name: "empty temp pattern", mutate: func(c *Config) { c.Temp.Patterns = []string{" "} }, want: "temp.patterns"},
 	}

@@ -31,6 +31,10 @@ type DuplicateOptions struct {
 	MaxDepth   int
 	Workers    int
 	NerdFonts  bool
+	// FuzzyThreshold is the minimum similarity for media-name-fuzzy matching.
+	FuzzyThreshold float64
+	// MediaTokens extends the built-in media release-tag dictionary.
+	MediaTokens []string
 	// SaveMinSize persists a new minimum size. Nil keeps the change for the
 	// current session only.
 	SaveMinSize func(int64) error
@@ -46,6 +50,18 @@ type duplicateEvent struct {
 type duplicateRow struct {
 	group int
 	file  int // -1 for a group header
+	// fuzzy marks a row that belongs to result.FuzzyGroups.
+	fuzzy bool
+	// section renders a non-selectable divider before the fuzzy groups.
+	section string
+}
+
+// groupAt resolves the group behind a row.
+func (s *duplicateState) groupAt(row duplicateRow) analyzer.DuplicateGroup {
+	if row.fuzzy {
+		return s.result.FuzzyGroups[row.group]
+	}
+	return s.result.Groups[row.group]
 }
 
 type minSizeDialog struct {
@@ -412,6 +428,21 @@ func (s *duplicateState) filterBelowMinSize(minSize int64) (int, int, int64) {
 
 	droppedGroups := len(s.result.Groups) - len(groups)
 	s.result.Groups = groups
+
+	fuzzy := make([]analyzer.DuplicateGroup, 0, len(s.result.FuzzyGroups))
+	for _, group := range s.result.FuzzyGroups {
+		if group.Size < minSize {
+			for _, file := range group.Files {
+				delete(s.selected, file.Path)
+				files++
+				bytes += file.Size
+			}
+			continue
+		}
+		fuzzy = append(fuzzy, group)
+	}
+	droppedGroups += len(s.result.FuzzyGroups) - len(fuzzy)
+	s.result.FuzzyGroups = fuzzy
 	s.result.Candidates -= int64(files)
 	if s.result.Candidates < 0 {
 		s.result.Candidates = 0
@@ -420,12 +451,10 @@ func (s *duplicateState) filterBelowMinSize(minSize int64) (int, int, int64) {
 	if s.result.Bytes < 0 {
 		s.result.Bytes = 0
 	}
-	s.progress.Groups = len(groups)
-	s.rows = flattenGroups(groups)
+	s.progress.Groups = len(s.result.Groups) + len(s.result.FuzzyGroups)
+	s.rows = flattenGroups(s.result)
 	s.offset = 0
-	if s.cursor >= len(s.rows) {
-		s.cursor = maxInt(0, len(s.rows)-1)
-	}
+	s.normalizeCursor()
 	return droppedGroups, files, bytes
 }
 
@@ -543,12 +572,14 @@ func (d DuplicateFinder) startScan() tea.Cmd {
 	go func() {
 		defer close(done)
 		result, err := analyzer.FindDuplicates(ctx, analyzer.DuplicateOptions{
-			Root:       options.Root,
-			Strategy:   options.Strategy,
-			SampleSize: options.SampleSize,
-			MinSize:    options.MinSize,
-			MaxDepth:   options.MaxDepth,
-			Workers:    options.Workers,
+			Root:           options.Root,
+			Strategy:       options.Strategy,
+			SampleSize:     options.SampleSize,
+			MinSize:        options.MinSize,
+			FuzzyThreshold: options.FuzzyThreshold,
+			MediaTokens:    options.MediaTokens,
+			MaxDepth:       options.MaxDepth,
+			Workers:        options.Workers,
 			Progress: func(progress analyzer.DuplicateProgress) {
 				snapshot := progress
 				select {
@@ -588,14 +619,12 @@ func (s *duplicateState) apply(event duplicateEvent) {
 		Scanned:    s.result.Candidates,
 		Candidates: s.result.Candidates,
 		Processed:  s.result.Candidates,
-		Groups:     len(s.result.Groups),
+		Groups:     len(s.result.Groups) + len(s.result.FuzzyGroups),
 		Bytes:      s.result.Bytes,
 		Errors:     len(s.result.Errors),
 	}
-	s.rows = flattenGroups(s.result.Groups)
-	if s.cursor >= len(s.rows) {
-		s.cursor = maxInt(0, len(s.rows)-1)
-	}
+	s.rows = flattenGroups(s.result)
+	s.normalizeCursor()
 	s.status = formatDuplicateResult(s.result, s.err)
 }
 
@@ -604,10 +633,10 @@ func (s *duplicateState) focusedPath() (string, bool) {
 		return "", false
 	}
 	row := s.rows[s.cursor]
-	if row.file < 0 {
+	if row.file < 0 || row.section != "" {
 		return "", false
 	}
-	return s.result.Groups[row.group].Files[row.file].Path, true
+	return s.groupAt(row).Files[row.file].Path, true
 }
 
 func (s *duplicateState) focusedPaths() []string {
@@ -615,7 +644,10 @@ func (s *duplicateState) focusedPaths() []string {
 		return nil
 	}
 	row := s.rows[s.cursor]
-	group := s.result.Groups[row.group]
+	if row.section != "" {
+		return nil
+	}
+	group := s.groupAt(row)
 	if row.file >= 0 {
 		return []string{group.Files[row.file].Path}
 	}
@@ -628,7 +660,7 @@ func (s *duplicateState) focusedPaths() []string {
 
 func (s *duplicateState) selectedPaths() []string {
 	paths := make([]string, 0, len(s.selected))
-	for _, group := range s.result.Groups {
+	for _, group := range s.allGroups() {
 		for _, file := range group.Files {
 			if _, ok := s.selected[file.Path]; ok {
 				paths = append(paths, file.Path)
@@ -636,6 +668,14 @@ func (s *duplicateState) selectedPaths() []string {
 		}
 	}
 	return paths
+}
+
+// allGroups returns exact and fuzzy groups for read-only scans.
+func (s *duplicateState) allGroups() []analyzer.DuplicateGroup {
+	groups := make([]analyzer.DuplicateGroup, 0, len(s.result.Groups)+len(s.result.FuzzyGroups))
+	groups = append(groups, s.result.Groups...)
+	groups = append(groups, s.result.FuzzyGroups...)
+	return groups
 }
 
 func (s *duplicateState) selectAll() {
@@ -647,6 +687,10 @@ func (s *duplicateState) selectAll() {
 		}
 	}
 	if total == 0 {
+		if len(s.result.FuzzyGroups) > 0 {
+			s.status = "Similar-title groups are not selected automatically."
+			return
+		}
 		s.status = "Nothing to select."
 		return
 	}
@@ -674,7 +718,7 @@ func (s *duplicateState) applyCopy(event copyDoneEvent) {
 
 func (s *duplicateState) jumpGroup(delta int) {
 	for index := s.cursor + delta; index >= 0 && index < len(s.rows); index += delta {
-		if s.rows[index].file < 0 {
+		if s.rows[index].file < 0 && s.rows[index].section == "" {
 			s.cursor = index
 			return
 		}
@@ -684,7 +728,7 @@ func (s *duplicateState) jumpGroup(delta int) {
 
 func (s *duplicateState) deleteTargets() []deleteTarget {
 	targets := make([]deleteTarget, 0, len(s.selected))
-	for _, group := range s.result.Groups {
+	for _, group := range s.allGroups() {
 		for _, file := range group.Files {
 			if _, ok := s.selected[file.Path]; ok {
 				targets = append(targets, deleteTarget{
@@ -724,12 +768,10 @@ func (s *duplicateState) finishDelete(event deleteDoneEvent) {
 	if s.result.Bytes < 0 {
 		s.result.Bytes = 0
 	}
-	s.progress.Groups = len(s.result.Groups)
-	s.rows = flattenGroups(s.result.Groups)
+	s.progress.Groups = len(s.result.Groups) + len(s.result.FuzzyGroups)
+	s.rows = flattenGroups(s.result)
 	s.offset = 0
-	if s.cursor >= len(s.rows) {
-		s.cursor = maxInt(0, len(s.rows)-1)
-	}
+	s.normalizeCursor()
 
 	action := "Moved"
 	if event.mode == trash.ModePermanent {
@@ -757,26 +799,40 @@ func (s *duplicateState) finishDelete(event deleteDoneEvent) {
 }
 
 func removeDeletedFiles(result analyzer.DuplicateResult, removed map[string]struct{}) analyzer.DuplicateResult {
-	groups := make([]analyzer.DuplicateGroup, 0, len(result.Groups))
-	for _, group := range result.Groups {
+	result.Groups = pruneGroups(result.Groups, removed)
+	result.FuzzyGroups = pruneGroups(result.FuzzyGroups, removed)
+	return result
+}
+
+func pruneGroups(groups []analyzer.DuplicateGroup, removed map[string]struct{}) []analyzer.DuplicateGroup {
+	pruned := make([]analyzer.DuplicateGroup, 0, len(groups))
+	for _, group := range groups {
 		files := make([]analyzer.DuplicateFile, 0, len(group.Files))
+		var (
+			total int64
+			max   int64
+		)
 		for _, file := range group.Files {
 			if _, ok := removed[file.Path]; ok {
 				continue
+			}
+			total += file.Size
+			if file.Size > max {
+				max = file.Size
 			}
 			files = append(files, file)
 		}
 		if len(files) < 2 {
 			continue
 		}
-		groups = append(groups, analyzer.DuplicateGroup{
-			Size:   group.Size,
-			Files:  files,
-			Wasted: group.Size * int64(len(files)-1),
+		pruned = append(pruned, analyzer.DuplicateGroup{
+			Size:       max,
+			Files:      files,
+			Wasted:     total - max,
+			Similarity: group.Similarity,
 		})
 	}
-	result.Groups = groups
-	return result
+	return pruned
 }
 
 func summarizeFailure(failure trash.Failure) string {
@@ -794,6 +850,30 @@ func (s *duplicateState) move(delta int) {
 	if s.cursor >= len(s.rows) {
 		s.cursor = len(s.rows) - 1
 	}
+	s.normalizeCursor()
+}
+
+// normalizeCursor keeps the cursor on a selectable row instead of a section
+// divider.
+func (s *duplicateState) normalizeCursor() {
+	if len(s.rows) == 0 {
+		s.cursor = 0
+		return
+	}
+	if s.cursor < 0 {
+		s.cursor = 0
+	}
+	if s.cursor >= len(s.rows) {
+		s.cursor = len(s.rows) - 1
+	}
+	if s.rows[s.cursor].section == "" {
+		return
+	}
+	if s.cursor+1 < len(s.rows) {
+		s.cursor++
+	} else if s.cursor > 0 {
+		s.cursor--
+	}
 }
 
 func (s *duplicateState) toggleSelection() {
@@ -801,7 +881,10 @@ func (s *duplicateState) toggleSelection() {
 		return
 	}
 	row := s.rows[s.cursor]
-	group := s.result.Groups[row.group]
+	if row.section != "" {
+		return
+	}
+	group := s.groupAt(row)
 
 	if row.file >= 0 {
 		path := group.Files[row.file].Path
@@ -829,12 +912,26 @@ func (s *duplicateState) toggleSelection() {
 	}
 }
 
-func flattenGroups(groups []analyzer.DuplicateGroup) []duplicateRow {
+func flattenGroups(result analyzer.DuplicateResult) []duplicateRow {
 	rows := make([]duplicateRow, 0)
-	for groupIndex, group := range groups {
+	for groupIndex := range result.Groups {
 		rows = append(rows, duplicateRow{group: groupIndex, file: -1})
-		for fileIndex := range group.Files {
+		for fileIndex := range result.Groups[groupIndex].Files {
 			rows = append(rows, duplicateRow{group: groupIndex, file: fileIndex})
+		}
+	}
+	if len(result.FuzzyGroups) > 0 {
+		fuzzy := len(result.FuzzyGroups)
+		rows = append(rows, duplicateRow{
+			group:   -1,
+			file:    -1,
+			section: fmt.Sprintf("Similar titles (%d %s, not selected automatically)", fuzzy, plural(fuzzy, "group", "groups")),
+		})
+		for groupIndex := range result.FuzzyGroups {
+			rows = append(rows, duplicateRow{group: groupIndex, file: -1, fuzzy: true})
+			for fileIndex := range result.FuzzyGroups[groupIndex].Files {
+				rows = append(rows, duplicateRow{group: groupIndex, file: fileIndex, fuzzy: true})
+			}
 		}
 	}
 	return rows
@@ -934,7 +1031,10 @@ func (d DuplicateFinder) renderRows(styles theme.Styles, width, listHeight int) 
 }
 
 func (s *duplicateState) renderRow(styles theme.Styles, width int, row duplicateRow, cursor bool) string {
-	group := s.result.Groups[row.group]
+	if row.section != "" {
+		return "  " + styles.Title.Render(truncatePlain(row.section, maxInt(4, width-2)))
+	}
+	group := s.groupAt(row)
 
 	selectedFile := false
 	file := analyzer.DuplicateFile{}
@@ -964,7 +1064,15 @@ func (s *duplicateState) renderRow(styles theme.Styles, width int, row duplicate
 	}
 
 	if row.file < 0 {
-		header := fmt.Sprintf("%d files  %s each  %s wasted", len(group.Files), humanBytes(group.Size), humanBytes(group.Wasted))
+		total := int64(0)
+		for _, file := range group.Files {
+			total += file.Size
+		}
+		header := fmt.Sprintf("%d files  %s used  %s wasted", len(group.Files), humanBytes(total), humanBytes(group.Wasted))
+		if row.fuzzy {
+			header = fmt.Sprintf("%d files  %d%% similar  %s used  %s wasted",
+				len(group.Files), int(math.Round(group.Similarity*100)), humanBytes(total), humanBytes(group.Wasted))
+		}
 		available := maxInt(4, width-2)
 		header = truncatePlain(header, available)
 		header += strings.Repeat(" ", maxInt(0, available-len([]rune(header))))
@@ -1117,7 +1225,7 @@ func (s *duplicateState) selectionTotals() (int, int64) {
 		count int
 		bytes int64
 	)
-	for _, group := range s.result.Groups {
+	for _, group := range s.allGroups() {
 		for _, file := range group.Files {
 			if _, ok := s.selected[file.Path]; ok {
 				count++
@@ -1135,7 +1243,7 @@ func formatDuplicateResult(result analyzer.DuplicateResult, err error) string {
 		}
 		return "Scan failed: " + err.Error()
 	}
-	if len(result.Groups) == 0 {
+	if len(result.Groups) == 0 && len(result.FuzzyGroups) == 0 {
 		return fmt.Sprintf("No duplicates found in %d files (%s scanned).", result.Candidates, humanBytes(result.Bytes))
 	}
 	groupWord := "groups"
@@ -1144,6 +1252,10 @@ func formatDuplicateResult(result analyzer.DuplicateResult, err error) string {
 	}
 	status := fmt.Sprintf("%d %s, %d files, %s wasted. Select files with space, then press d to delete.",
 		len(result.Groups), groupWord, result.Candidates, humanBytes(result.Wasted()))
+	if len(result.FuzzyGroups) > 0 {
+		status += fmt.Sprintf(" %d similar-title %s are listed separately and are not selected automatically.",
+			len(result.FuzzyGroups), plural(len(result.FuzzyGroups), "group", "groups"))
+	}
 	if len(result.Errors) > 0 {
 		status += fmt.Sprintf(" %d errors were skipped.", len(result.Errors))
 	}

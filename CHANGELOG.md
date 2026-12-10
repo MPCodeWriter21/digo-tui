@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Duplicate finder with size-sample, full-hash, full-bytes, and name
   strategies, hard-link alias handling, grouped wasted-space totals, and
   cancellable scans with throttled progress.
+- Media-title duplicate strategies: `media-name` groups video or audio files
+  with the same normalized title across container extensions, and
+  `media-name-fuzzy` adds similar-title groups within one media class with a
+  configurable threshold. Normalization strips quality, source, codec, HDR,
+  audio, language, edition, and release-group tags. Fuzzy groups are listed in
+  a separate section, show their similarity, and are never selected by
+  select-all. New `duplicates.fuzzy_threshold` and `duplicates.media_tokens`
+  settings extend the matcher.
 - Duplicates screen with on-demand scans, live progress, group navigation, and
   selection. Press `m` to change the minimum file size; the value is saved to
   the config file and filters current groups immediately.

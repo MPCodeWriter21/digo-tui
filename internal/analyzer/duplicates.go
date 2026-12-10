@@ -34,6 +34,12 @@ const (
 	// DuplicateByName matches the full file name and size, using OS-native
 	// case sensitivity.
 	DuplicateByName DuplicateStrategy = "name"
+	// DuplicateByMediaName groups media files by their normalized title across
+	// container extensions.
+	DuplicateByMediaName DuplicateStrategy = "media-name"
+	// DuplicateByMediaNameFuzzy also groups similar normalized titles within
+	// the same media class.
+	DuplicateByMediaNameFuzzy DuplicateStrategy = "media-name-fuzzy"
 
 	defaultDuplicateSampleSize = 4 * 1024
 	compareChunkSize           = 64 * 1024
@@ -42,7 +48,8 @@ const (
 // Valid reports whether s is a known duplicate strategy.
 func (s DuplicateStrategy) Valid() bool {
 	switch s {
-	case DuplicateBySizeSamples, DuplicateByFullHash, DuplicateByFullBytes, DuplicateByName:
+	case DuplicateBySizeSamples, DuplicateByFullHash, DuplicateByFullBytes, DuplicateByName,
+		DuplicateByMediaName, DuplicateByMediaNameFuzzy:
 		return true
 	default:
 		return false
@@ -95,6 +102,11 @@ type DuplicateOptions struct {
 	Workers    int
 	Filters    filters.Set
 	Progress   func(DuplicateProgress)
+	// FuzzyThreshold is the minimum media-title similarity for fuzzy matching.
+	// Zero uses DefaultFuzzyThreshold.
+	FuzzyThreshold float64
+	// MediaTokens extends the built-in release-tag dictionary.
+	MediaTokens []string
 }
 
 // DuplicateFile is one file in a duplicate group.
@@ -107,11 +119,13 @@ type DuplicateFile struct {
 }
 
 // DuplicateGroup is a set of two or more files with the same content, name, or
-// sample hash depending on the strategy.
+// sample hash depending on the strategy. Media groups may contain files of
+// different sizes; Wasted keeps the largest file and counts the rest.
 type DuplicateGroup struct {
-	Size   int64
-	Files  []DuplicateFile
-	Wasted int64
+	Size       int64
+	Files      []DuplicateFile
+	Wasted     int64
+	Similarity float64
 }
 
 // DuplicateResult summarises a scan. Files counts regular files at or above
@@ -119,17 +133,21 @@ type DuplicateGroup struct {
 // after hard-link aliases are removed. Bytes is the total size of the
 // candidates.
 type DuplicateResult struct {
-	Groups     []DuplicateGroup
-	Files      int64
-	Candidates int64
-	Bytes      int64
-	Errors     []PathError
+	Groups      []DuplicateGroup
+	FuzzyGroups []DuplicateGroup
+	Files       int64
+	Candidates  int64
+	Bytes       int64
+	Errors      []PathError
 }
 
 // Wasted returns the total wasted space across every group.
 func (r DuplicateResult) Wasted() int64 {
 	var total int64
 	for _, group := range r.Groups {
+		total += group.Wasted
+	}
+	for _, group := range r.FuzzyGroups {
 		total += group.Wasted
 	}
 	return total
@@ -162,6 +180,9 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 	}
 	if opts.MaxDepth < 0 {
 		return result, errors.New("max depth must be zero or greater")
+	}
+	if opts.FuzzyThreshold < 0 || opts.FuzzyThreshold > 1 {
+		return result, errors.New("fuzzy threshold must be between 0 and 1")
 	}
 
 	sampleSize := opts.SampleSize
@@ -255,13 +276,19 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 	reporter.force()
 
 	var (
-		buckets   map[string][]int
-		probeErrs []PathError
-		probeErr  error
+		buckets     map[string][]int
+		normalizer  *MediaNormalizer
+		fuzzyGroups []DuplicateGroup
+		probeErrs   []PathError
+		probeErr    error
 	)
+	mediaStrategy := opts.Strategy == DuplicateByMediaName || opts.Strategy == DuplicateByMediaNameFuzzy
 	switch opts.Strategy {
 	case DuplicateByName:
 		buckets = bucketByName(candidates)
+	case DuplicateByMediaName, DuplicateByMediaNameFuzzy:
+		normalizer = NewMediaNormalizer(opts.MediaTokens)
+		buckets = bucketByMediaName(candidates, normalizer)
 	case DuplicateByFullBytes:
 		buckets, probeErrs, probeErr = bucketByBytes(ctx, candidates, workers, reporter)
 	default:
@@ -269,7 +296,24 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 	}
 
 	result.Errors = append(result.Errors, probeErrs...)
-	result.Groups = buildDuplicateGroups(candidates, buckets)
+	if mediaStrategy {
+		for _, candidate := range candidates {
+			reporter.processed(candidate.entry.Path, candidate.entry.Size)
+		}
+		threshold := 0.0
+		if opts.Strategy == DuplicateByMediaNameFuzzy {
+			threshold = opts.FuzzyThreshold
+			if threshold == 0 {
+				threshold = DefaultFuzzyThreshold
+			}
+		}
+		result.Groups, fuzzyGroups = buildMediaGroups(candidates, buckets, normalizer, threshold)
+		if opts.Strategy == DuplicateByMediaNameFuzzy {
+			result.FuzzyGroups = fuzzyGroups
+		}
+	} else {
+		result.Groups = buildDuplicateGroups(candidates, buckets)
+	}
 	reporter.update(func(progress *DuplicateProgress) {
 		progress.Phase = DuplicateDone
 		progress.Groups = len(result.Groups)
@@ -360,6 +404,192 @@ func bucketByName(candidates []duplicateCandidate) map[string][]int {
 		buckets[key] = append(buckets[key], index)
 	}
 	return buckets
+}
+
+// bucketByMediaName groups media candidates by media class and normalized
+// title. Files outside a known media container are ignored.
+func bucketByMediaName(candidates []duplicateCandidate, normalizer *MediaNormalizer) map[string][]int {
+	buckets := make(map[string][]int)
+	for index, candidate := range candidates {
+		key, ok := mediaBucketKey(candidate.entry.Name, normalizer)
+		if !ok {
+			continue
+		}
+		buckets[key] = append(buckets[key], index)
+	}
+	return buckets
+}
+
+func mediaBucketKey(name string, normalizer *MediaNormalizer) (string, bool) {
+	normalized := normalizeMediaName(normalizer, name)
+	if normalized.class == MediaNone || normalized.title == "" {
+		return "", false
+	}
+	return strconv.Itoa(int(normalized.class)) + "\x00" + normalized.title, true
+}
+
+// buildMediaGroups splits media candidates into exact normalized-title buckets
+// and, when threshold is greater than zero, fuzzy groups of similar titles.
+// Exact groups keep every file; fuzzy grouping only considers files whose
+// exact bucket has a single member.
+func buildMediaGroups(
+	candidates []duplicateCandidate,
+	buckets map[string][]int,
+	normalizer *MediaNormalizer,
+	threshold float64,
+) ([]DuplicateGroup, []DuplicateGroup) {
+	exact := make([]DuplicateGroup, 0, len(buckets))
+	inExact := make(map[int]struct{}, len(candidates))
+	for _, indices := range buckets {
+		if len(indices) < 2 {
+			continue
+		}
+		for _, index := range indices {
+			inExact[index] = struct{}{}
+		}
+		exact = append(exact, newMediaGroup(candidates, indices, 1))
+	}
+	sortGroups(exact)
+
+	if threshold <= 0 {
+		return exact, nil
+	}
+
+	remaining := make([]int, 0, len(candidates))
+	for index, candidate := range candidates {
+		if _, ok := inExact[index]; ok {
+			continue
+		}
+		normalized := normalizeMediaName(normalizer, candidate.entry.Name)
+		if normalized.class == MediaNone || len([]rune(normalized.title)) < 3 {
+			continue
+		}
+		remaining = append(remaining, index)
+	}
+
+	fuzzy := fuzzyMediaGroups(candidates, remaining, normalizer, threshold)
+	sortGroups(fuzzy)
+	return exact, fuzzy
+}
+
+// fuzzyMediaGroups clusters candidates whose normalized titles are at least
+// threshold similar. A candidate joins the first cluster with a similar
+// representative and the same media class.
+func fuzzyMediaGroups(
+	candidates []duplicateCandidate,
+	indices []int,
+	normalizer *MediaNormalizer,
+	threshold float64,
+) []DuplicateGroup {
+	type cluster struct {
+		class      MediaClass
+		title      string
+		similarity float64
+		indices    []int
+	}
+
+	type item struct {
+		index int
+		title normalizedMediaTitle
+	}
+
+	items := make([]item, 0, len(indices))
+	for _, index := range indices {
+		items = append(items, item{
+			index: index,
+			title: normalizeMediaName(normalizer, candidates[index].entry.Name),
+		})
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].title.class != items[j].title.class {
+			return items[i].title.class < items[j].title.class
+		}
+		if items[i].title.title != items[j].title.title {
+			return items[i].title.title < items[j].title.title
+		}
+		return items[i].index < items[j].index
+	})
+
+	clusters := make([]*cluster, 0)
+	for _, item := range items {
+		normalized := item.title
+		placed := false
+		for _, existing := range clusters {
+			if existing.class != normalized.class {
+				continue
+			}
+			score := MediaTitleSimilarity(existing.title, normalized.title)
+			if score < threshold {
+				continue
+			}
+			existing.indices = append(existing.indices, item.index)
+			if score < existing.similarity {
+				existing.similarity = score
+			}
+			placed = true
+			break
+		}
+		if !placed {
+			clusters = append(clusters, &cluster{
+				class:      normalized.class,
+				title:      normalized.title,
+				similarity: 1,
+				indices:    []int{item.index},
+			})
+		}
+	}
+
+	groups := make([]DuplicateGroup, 0, len(clusters))
+	for _, existing := range clusters {
+		if len(existing.indices) < 2 {
+			continue
+		}
+		groups = append(groups, newMediaGroup(candidates, existing.indices, existing.similarity))
+	}
+	return groups
+}
+
+// newMediaGroup builds a group from mixed-size files. The largest file is
+// treated as the copy to keep, so the wasted total is everything else.
+func newMediaGroup(candidates []duplicateCandidate, indices []int, similarity float64) DuplicateGroup {
+	files := make([]DuplicateFile, 0, len(indices))
+	var (
+		total int64
+		max   int64
+	)
+	for _, index := range indices {
+		entry := candidates[index].entry
+		total += entry.Size
+		if entry.Size > max {
+			max = entry.Size
+		}
+		files = append(files, DuplicateFile{
+			Path:    entry.Path,
+			RelPath: entry.RelPath,
+			Name:    entry.Name,
+			Size:    entry.Size,
+			ModTime: entry.ModTime,
+		})
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].RelPath < files[j].RelPath })
+	return DuplicateGroup{
+		Size:       max,
+		Files:      files,
+		Wasted:     total - max,
+		Similarity: similarity,
+	}
+}
+
+func sortGroups(groups []DuplicateGroup) {
+	sort.Slice(groups, func(i, j int) bool {
+		if groups[i].Wasted != groups[j].Wasted {
+			return groups[i].Wasted > groups[j].Wasted
+		}
+		if groups[i].Size != groups[j].Size {
+			return groups[i].Size > groups[j].Size
+		}
+		return groups[i].Files[0].RelPath < groups[j].Files[0].RelPath
+	})
 }
 
 func bucketByDigest(

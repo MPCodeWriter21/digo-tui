@@ -26,9 +26,11 @@ project-local file wins over the user file.
 | `ui.nerd_fonts` | bool | `true` | Render nerd font icons for entries. Set to `false` on terminals without a patched font. |
 | `analysis.max_depth` | int | `0` | Directory recursion limit; `0` means unlimited. |
 | `analysis.workers` | int | `0` | Scan concurrency; `0` means one worker per CPU. |
-| `duplicates.strategy` | string | `"size-samples"` | `size-samples`, `full-hash`, `full-bytes`, or `name`. |
+| `duplicates.strategy` | string | `"size-samples"` | `size-samples`, `full-hash`, `full-bytes`, `name`, `media-name`, or `media-name-fuzzy`. |
 | `duplicates.sample_bytes` | int | `4096` | Bytes sampled from the start and end of a file. |
 | `duplicates.min_size` | int | `4096` | Files smaller than this are skipped by the walker and never compared. |
+| `duplicates.fuzzy_threshold` | float | `0.85` | Minimum normalized-title similarity for `media-name-fuzzy`, between `0` and `1`. |
+| `duplicates.media_tokens` | string list | `[]` | Extra release tags removed when normalizing media titles. |
 | `temp.use_builtin_patterns` | bool | `true` | Include the built-in temp and backup patterns. |
 | `temp.patterns` | string list | `[]` | Extra glob patterns. Patterns without a slash match names; patterns with a slash match relative paths. |
 | `delete.use_trash` | bool | `true` | Send deletions to the OS trash instead of deleting permanently. |
@@ -51,6 +53,8 @@ workers = 0
 strategy = "size-samples"
 sample_bytes = 4096
 min_size = 4096
+fuzzy_threshold = 0.85
+media_tokens = ["my-release-group"]
 
 [temp]
 use_builtin_patterns = true
@@ -67,6 +71,10 @@ use_trash = true
   defaults.
 - Values owned by the UI (`theme`, `start_screen`) fall back to the default
   with a footer warning instead of refusing to start.
+- The media strategies read nothing: they group by file name only. Use
+  `media-name` for the same movie across containers and qualities, and
+  `media-name-fuzzy` when titles contain typos or extra words. Fuzzy groups are
+  never selected automatically.
 - Invalid values owned by config (`duplicates.strategy`, negative numbers,
   empty strings) stop startup with a clear error.
 - Saves are atomic. The current saver writes the typed document, so comments

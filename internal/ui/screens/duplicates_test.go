@@ -94,7 +94,7 @@ func TestMinSizeDialogFiltersAndSaves(t *testing.T) {
 		Candidates: 4,
 		Bytes:      16388,
 	}
-	finder.state.rows = flattenGroups(finder.state.result.Groups)
+	finder.state.rows = flattenGroups(finder.state.result)
 	finder.state.selected["/tmp/project/a.txt"] = struct{}{}
 
 	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
@@ -469,7 +469,7 @@ func TestDuplicatesNerdFonts(t *testing.T) {
 		Size:  4,
 		Files: []analyzer.DuplicateFile{{Path: "/a.go", RelPath: "a.go", Name: "a.go"}},
 	}}}
-	finder.state.rows = flattenGroups(finder.state.result.Groups)
+	finder.state.rows = flattenGroups(finder.state.result)
 
 	view := screen.View(testStyles(), 100, 20)
 	if !strings.Contains(view, icons.File("a.go")) {
@@ -547,5 +547,36 @@ func TestDuplicateSelectionAndGroupJump(t *testing.T) {
 	finder.state.jumpGroup(-1)
 	if finder.state.cursor != 0 {
 		t.Fatalf("previous group cursor = %d", finder.state.cursor)
+	}
+}
+
+func TestDuplicateFuzzyGroupsAreSeparateAndNotAutoSelected(t *testing.T) {
+	finder := NewDuplicates(DuplicateOptions{}).(DuplicateFinder)
+	finder.state.result = analyzer.DuplicateResult{
+		Groups: []analyzer.DuplicateGroup{{
+			Size:   4,
+			Files:  []analyzer.DuplicateFile{{Path: "/a.mkv", RelPath: "a.mkv"}, {Path: "/b.mp4", RelPath: "b.mp4"}},
+			Wasted: 4,
+		}},
+		FuzzyGroups: []analyzer.DuplicateGroup{{
+			Size:       8,
+			Files:      []analyzer.DuplicateFile{{Path: "/c.mkv", RelPath: "c.mkv"}, {Path: "/d.mp4", RelPath: "d.mp4"}},
+			Wasted:     6,
+			Similarity: 0.9,
+		}},
+	}
+	finder.state.rows = flattenGroups(finder.state.result)
+
+	view := finder.View(testStyles(), 100, 20)
+	if !strings.Contains(view, "Similar titles") || !strings.Contains(view, "90% similar") {
+		t.Fatalf("fuzzy section missing:\n%s", view)
+	}
+
+	finder.state.selectAll()
+	if _, ok := finder.state.selected["/c.mkv"]; ok {
+		t.Fatal("select all included a fuzzy group")
+	}
+	if _, ok := finder.state.selected["/a.mkv"]; !ok {
+		t.Fatal("select all skipped an exact group")
 	}
 }

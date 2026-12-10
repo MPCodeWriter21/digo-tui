@@ -94,6 +94,8 @@ totals, the error count, and the most recent path.
 | `full-hash` | size + SHA-256 of the whole file | yes |
 | `full-bytes` | size + byte-by-byte equality | yes |
 | `name` | full name + size | no |
+| `media-name` | media class + normalized title | no |
+| `media-name-fuzzy` | `media-name` plus similar titles per media class | no |
 
 Size-samples reads the whole file when it is at most twice the sample size, so
 small files never produce false matches from an overlapping or missing sample.
@@ -107,11 +109,17 @@ Rules that apply to every strategy:
 - Only regular files are considered. Symlinks are never followed or counted.
 - Hard-link aliases are detected by device and inode (volume and file index on
   Windows) and count once, so aliasing does not inflate wasted space.
-- Groups need at least two files. `Wasted` is `size * (files - 1)`.
+- Groups need at least two files. Content and name groups share a size, so
+  `Wasted` is `size * (files - 1)`. Media groups treat the largest file as the
+  copy to keep, so `Wasted` is the total size minus the largest file.
 - Groups sort by wasted space, then size, then the first relative path. Files
   inside a group sort by relative path.
 - Name matching compares the full name including the extension and the file
   size. Case is sensitive on Linux and insensitive on Windows and macOS.
+- Media matching only covers known video (`mkv`, `mp4`, `avi`, `webm`, and
+  similar) and audio (`flac`, `mp3`, `m4a`, and similar) containers. Files in
+  the same media class with the same normalized title form an exact group
+  regardless of extension. Video and audio never group together.
 - A cancelled scan returns the partial result and the context error.
 - Files that cannot be read are reported in `Result.Errors` and skipped.
 - `DuplicateProgress` phases are `scanning`, `preparing`, `comparing`, and
@@ -121,6 +129,21 @@ Rules that apply to every strategy:
   throttled like walk progress. The Duplicates screen renders these counts with
   a spinner, a determinate progress bar, and for scanning an animated
   indeterminate bar.
+
+### Media titles
+
+Media normalization lowercases the name, drops the extension, turns separators
+and punctuation into spaces, collapses whitespace, and removes known release
+tags: resolution, source, codec, HDR, audio, language, edition, and common
+release-group markers. Years, seasons (`S01E02`), and episode numbers survive.
+`duplicates.media_tokens` extends the built-in dictionary.
+
+`media-name-fuzzy` additionally compares normalized titles within one media
+class with a character-bigram similarity score. Titles at or above
+`duplicates.fuzzy_threshold` (default `0.85`) are grouped. Fuzzy groups are
+returned separately in `DuplicateResult.FuzzyGroups` with their similarity
+score, and the Duplicates screen lists them under a divider. Select-all never
+selects a fuzzy group; selecting one takes an explicit key press.
 
 The Explorer can start a duplicate or temp-file scan on a directory with `a`;
 the router switches to the target tab and calls its `Analyze` method. Scans

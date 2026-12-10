@@ -28,6 +28,9 @@ const (
 	defaultStartScreen = "explorer"
 	defaultSampleBytes = 4 * 1024
 	defaultMinBytes    = 4 * 1024
+	// defaultFuzzyThreshold matches analyzer.DefaultFuzzyThreshold without an
+	// import cycle.
+	defaultFuzzyThreshold = 0.85
 )
 
 // Strategy selects how duplicate files are matched.
@@ -42,12 +45,17 @@ const (
 	StrategyFullBytes Strategy = "full-bytes"
 	// StrategyName matches file names only.
 	StrategyName Strategy = "name"
+	// StrategyMediaName groups media files by normalized title.
+	StrategyMediaName Strategy = "media-name"
+	// StrategyMediaNameFuzzy adds similar-title groups within a media class.
+	StrategyMediaNameFuzzy Strategy = "media-name-fuzzy"
 )
 
 // Valid reports whether s is a known duplicate strategy.
 func (s Strategy) Valid() bool {
 	switch s {
-	case StrategySizeSamples, StrategyFullHash, StrategyFullBytes, StrategyName:
+	case StrategySizeSamples, StrategyFullHash, StrategyFullBytes, StrategyName,
+		StrategyMediaName, StrategyMediaNameFuzzy:
 		return true
 	default:
 		return false
@@ -84,6 +92,10 @@ type DuplicateConfig struct {
 	Strategy    Strategy `toml:"strategy"`
 	SampleBytes int64    `toml:"sample_bytes"`
 	MinSize     int64    `toml:"min_size"`
+	// FuzzyThreshold is the minimum similarity for media-name-fuzzy matching.
+	FuzzyThreshold float64 `toml:"fuzzy_threshold"`
+	// MediaTokens extends the built-in media release-tag dictionary.
+	MediaTokens []string `toml:"media_tokens,omitempty"`
 }
 
 // TempConfig holds temp-file finder defaults.
@@ -111,9 +123,10 @@ func Defaults() Config {
 			Workers:  0,
 		},
 		Duplicates: DuplicateConfig{
-			Strategy:    StrategySizeSamples,
-			SampleBytes: defaultSampleBytes,
-			MinSize:     defaultMinBytes,
+			Strategy:       StrategySizeSamples,
+			SampleBytes:    defaultSampleBytes,
+			MinSize:        defaultMinBytes,
+			FuzzyThreshold: defaultFuzzyThreshold,
 		},
 		Temp: TempConfig{
 			UseBuiltinPatterns: true,
@@ -141,14 +154,18 @@ func (c Config) Validate() error {
 		problems = append(problems, errors.New("analysis.workers must be zero or greater"))
 	}
 	if !c.Duplicates.Strategy.Valid() {
-		problems = append(problems, fmt.Errorf("duplicates.strategy %q is not one of %s, %s, %s, %s",
-			c.Duplicates.Strategy, StrategySizeSamples, StrategyFullHash, StrategyFullBytes, StrategyName))
+		problems = append(problems, fmt.Errorf("duplicates.strategy %q is not one of %s, %s, %s, %s, %s, %s",
+			c.Duplicates.Strategy, StrategySizeSamples, StrategyFullHash, StrategyFullBytes, StrategyName,
+			StrategyMediaName, StrategyMediaNameFuzzy))
 	}
 	if c.Duplicates.SampleBytes < 0 {
 		problems = append(problems, errors.New("duplicates.sample_bytes must be zero or greater"))
 	}
 	if c.Duplicates.MinSize < 0 {
 		problems = append(problems, errors.New("duplicates.min_size must be zero or greater"))
+	}
+	if c.Duplicates.FuzzyThreshold < 0 || c.Duplicates.FuzzyThreshold > 1 {
+		problems = append(problems, errors.New("duplicates.fuzzy_threshold must be between 0 and 1"))
 	}
 	for _, pattern := range c.Temp.Patterns {
 		trimmed := strings.TrimSpace(pattern)
