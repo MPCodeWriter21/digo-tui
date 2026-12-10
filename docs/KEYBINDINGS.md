@@ -33,6 +33,9 @@ shortcuts. Press `?` or `esc` to close it.
 | `s` / `S` | Cycle sort / reverse order |
 | `r` | Reload the directory |
 
+The listing refreshes automatically when the watched directory changes on
+disk; `r` is still the explicit reload.
+
 `z` starts background walks for every directory in the listing. Rows show a
 placeholder until a size is ready. Finished sizes are cached, so navigation,
 hidden-file changes, and toggling `z` reuse them; only `r` reloads and

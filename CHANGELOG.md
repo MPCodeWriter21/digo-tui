@@ -61,6 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `z` toggles background directory sizes in the Explorer. Sizes fill in as they
   finish and are cached for the session, so navigation, hidden-file changes, and
   toggling `z` reuse them; `r` recomputes them.
+- The Explorer watches its current directory and refreshes the listing when
+  files are created, renamed, modified, or removed, keeping the cursor,
+  selection, scroll position, and cached sizes.
 - Trash package: freedesktop.org trash on Linux, Finder trash on macOS, and the
   Recycle Bin on Windows, with a verified copy fallback across filesystems.
 - Deletion from the Duplicates screen: trash by default, permanent deletion

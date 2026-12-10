@@ -20,6 +20,7 @@ import (
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/overlay"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
+	"github.com/MPCodeWriter21/digo-tui/internal/watcher"
 )
 
 // ExplorerOptions configure the Explorer screen.
@@ -54,6 +55,8 @@ type explorerState struct {
 	sizeActive map[string]struct{}
 	sizeCtx    context.Context
 	sizeCancel context.CancelFunc
+	watch      dirWatcher
+	watchDir   string
 
 	analysisMenu   bool
 	analysisCursor int
@@ -64,6 +67,19 @@ type dirSize struct {
 	bytes int64
 	done  bool
 	err   error
+}
+
+// dirWatcher is the subset of watcher.Watcher the Explorer uses. Tests swap in
+// a fake through the state.
+type dirWatcher interface {
+	Events() <-chan struct{}
+	Close() error
+}
+
+// watchEvent reports that the watched directory changed on disk.
+type watchEvent struct {
+	owner ID
+	dir   string
 }
 
 // dirSizeEvent reports one finished directory walk.
@@ -117,8 +133,9 @@ func NewExplorer(options ExplorerOptions) Screen {
 	return FileExplorer{state: state}
 }
 
-// Init implements Screen.
-func (e FileExplorer) Init() tea.Cmd { return nil }
+// Init implements Screen. It starts watching the current directory so external
+// changes refresh the listing.
+func (e FileExplorer) Init() tea.Cmd { return e.state.watchCommand() }
 
 // Bindings implements HelpProvider.
 func (e FileExplorer) Bindings() []HelpBinding {
@@ -168,6 +185,12 @@ func (e FileExplorer) Update(msg tea.Msg) (Screen, tea.Cmd) {
 	if event, ok := msg.(deleteSizeEvent); ok {
 		if event.owner == Explorer && e.state.dialog == event.dialog {
 			event.dialog.applySize(event)
+		}
+		return e, nil
+	}
+	if event, ok := msg.(watchEvent); ok {
+		if event.owner == Explorer && event.dir == e.state.cwd {
+			return e, e.state.handleDirectoryChange()
 		}
 		return e, nil
 	}
@@ -395,7 +418,8 @@ func (s *explorerState) load(dir string) error {
 }
 
 func (s *explorerState) navigate(dir, focus string) tea.Cmd {
-	if !samePath(dir, s.cwd) {
+	changed := !samePath(dir, s.cwd)
+	if changed {
 		s.cancelSizes()
 	}
 	if err := s.load(dir); err != nil {
@@ -407,7 +431,11 @@ func (s *explorerState) navigate(dir, focus string) tea.Cmd {
 		s.focusEntry(focus)
 	}
 	s.status = fmt.Sprintf("%d entries.", len(s.entries))
-	return s.requestSizes()
+	commands := []tea.Cmd{s.requestSizes()}
+	if changed || s.watch == nil {
+		commands = append(commands, s.watchCommand())
+	}
+	return tea.Batch(commands...)
 }
 
 // focusEntry puts the cursor on path when it is present in the listing.
@@ -444,6 +472,103 @@ func (s *explorerState) cancelSizes() {
 	for path := range s.sizeActive {
 		delete(s.sizeActive, path)
 	}
+}
+
+// waitForWatchEvent blocks until the directory watcher reports a change.
+// A closed channel means the watcher stopped, so no further event is sent.
+func waitForWatchEvent(owner ID, dir string, events <-chan struct{}) tea.Cmd {
+	return func() tea.Msg {
+		if _, ok := <-events; !ok {
+			return nil
+		}
+		return watchEvent{owner: owner, dir: dir}
+	}
+}
+
+// watchCommand starts watching the current directory. A watch failure leaves
+// the Explorer usable; only automatic refresh is unavailable.
+func (s *explorerState) watchCommand() tea.Cmd {
+	s.stopWatch()
+	dirWatcher, err := watcher.New(s.cwd, watcher.DefaultDebounce)
+	if err != nil {
+		return nil
+	}
+	s.watch = dirWatcher
+	s.watchDir = s.cwd
+	return waitForWatchEvent(Explorer, s.cwd, dirWatcher.Events())
+}
+
+func (s *explorerState) stopWatch() {
+	if s.watch != nil {
+		_ = s.watch.Close()
+		s.watch = nil
+	}
+	s.watchDir = ""
+}
+
+// nextWatchEvent arms the next change notification for the active watcher.
+func (s *explorerState) nextWatchEvent() tea.Cmd {
+	if s.watch == nil {
+		return nil
+	}
+	return waitForWatchEvent(Explorer, s.watchDir, s.watch.Events())
+}
+
+// handleDirectoryChange refreshes the listing after an external change. A
+// deletion in progress keeps its own bookkeeping; the next change refreshes.
+func (s *explorerState) handleDirectoryChange() tea.Cmd {
+	if s.deleting {
+		return s.nextWatchEvent()
+	}
+	return tea.Batch(s.reloadFromDisk(), s.nextWatchEvent())
+}
+
+// reloadFromDisk refreshes the listing after an external change. The cursor,
+// selection, and scroll position follow the same entries when they survive.
+// The status line is left alone so transient size messages do not hide it.
+func (s *explorerState) reloadFromDisk() tea.Cmd {
+	focus := ""
+	if entry, ok := s.current(); ok {
+		focus = entry.Path
+	}
+	cursor := s.cursor
+	offset := s.offset
+	selected := make(map[string]struct{}, len(s.selected))
+	for path := range s.selected {
+		selected[path] = struct{}{}
+	}
+
+	if err := s.load(s.cwd); err != nil {
+		s.err = err
+		s.status = "Auto-refresh failed: " + err.Error()
+		s.stopWatch()
+		return nil
+	}
+
+	for path := range selected {
+		if s.hasEntry(path) {
+			s.selected[path] = struct{}{}
+		}
+	}
+	if focus != "" {
+		s.focusEntry(focus)
+	} else if cursor >= len(s.entries) {
+		s.cursor = maxInt(0, len(s.entries)-1)
+	} else {
+		s.cursor = cursor
+	}
+	s.offset = offset
+	return s.requestSizes()
+}
+
+// hasEntry reports whether path is part of the current listing.
+func (s *explorerState) hasEntry(path string) bool {
+	for _, entry := range s.entries {
+		if samePath(entry.Path, path) {
+			return true
+		}
+	}
+	return false
 }
 
 // requestSizes starts one background walk per visible directory that has no

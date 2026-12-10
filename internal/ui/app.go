@@ -95,9 +95,19 @@ func New(opts Options) Model {
 	return model
 }
 
-// Init implements tea.Model.
+// Init implements tea.Model. Every screen is initialized, not only the active
+// one, so background services such as the Explorer directory watcher start
+// even when another tab is visible first.
 func (m Model) Init() tea.Cmd {
-	return m.current().Init()
+	commands := make([]tea.Cmd, 0, len(m.catalog))
+	for _, descriptor := range m.catalog {
+		screen, ok := m.screens[descriptor.ID]
+		if !ok {
+			continue
+		}
+		commands = append(commands, screen.Init())
+	}
+	return tea.Batch(commands...)
 }
 
 // Update implements tea.Model.

@@ -519,3 +519,94 @@ func TestExplorerSizeSortReappliedWhenSizesArrive(t *testing.T) {
 		t.Fatalf("sizes did not reapply the sort: %s, %s", state.entries[0].Name, state.entries[1].Name)
 	}
 }
+
+type fakeWatcher struct {
+	events chan struct{}
+	closed bool
+}
+
+func newFakeWatcher() *fakeWatcher {
+	return &fakeWatcher{events: make(chan struct{}, 1)}
+}
+
+func (f *fakeWatcher) Events() <-chan struct{} { return f.events }
+
+func (f *fakeWatcher) Close() error {
+	if !f.closed {
+		f.closed = true
+		close(f.events)
+	}
+	return nil
+}
+
+func watchExplorer(t *testing.T, screen Screen, watch *fakeWatcher) {
+	t.Helper()
+	explorer := screen.(FileExplorer)
+	explorer.state.watch = watch
+	explorer.state.watchDir = explorer.state.cwd
+}
+
+func TestExplorerWatchRefreshesListing(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "a.txt"), "a")
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	watchExplorer(t, screen, newFakeWatcher())
+
+	writeExplorerFile(t, filepath.Join(root, "b.txt"), "b")
+	screen, _ = screen.Update(watchEvent{owner: Explorer, dir: root})
+
+	view := screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, "b.txt") {
+		t.Fatalf("external change was not picked up:\n%s", view)
+	}
+}
+
+func TestExplorerWatchPreservesCursorSelectionAndStatus(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		writeExplorerFile(t, filepath.Join(root, name), name)
+	}
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	watchExplorer(t, screen, newFakeWatcher())
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+
+	state := screen.(FileExplorer).state
+	state.status = "Sorted by name (ascending)."
+	focused, _ := state.current()
+
+	writeExplorerFile(t, filepath.Join(root, "d.txt"), "d")
+	screen, _ = screen.Update(watchEvent{owner: Explorer, dir: root})
+
+	state = screen.(FileExplorer).state
+	after, ok := state.current()
+	if !ok || after.Name != focused.Name {
+		t.Fatalf("cursor moved from %q to %q", focused.Name, after.Name)
+	}
+	if _, ok := state.selected[focused.Path]; !ok {
+		t.Fatalf("selection was lost after refresh: %v", state.selected)
+	}
+	if state.status != "Sorted by name (ascending)." {
+		t.Fatalf("refresh replaced the status: %q", state.status)
+	}
+}
+
+func TestExplorerWatchSkipsRefreshWhileDeleting(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "gone.txt"), "x")
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	watchExplorer(t, screen, newFakeWatcher())
+	screen.(FileExplorer).state.deleting = true
+	if err := os.Remove(filepath.Join(root, "gone.txt")); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+
+	screen, _ = screen.Update(watchEvent{owner: Explorer, dir: root})
+	view := screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, "gone.txt") {
+		t.Fatalf("listing changed during deletion:\n%s", view)
+	}
+}

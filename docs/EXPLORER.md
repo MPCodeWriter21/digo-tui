@@ -57,6 +57,13 @@ Directory sizes are opt-in because walking a large tree can take time. Press
 `…` while a size is pending, the total when it finishes, and `?` when the walk
 fails. Press `z` again to hide sizes and stop the walks.
 
+The Explorer watches its current directory with
+[fsnotify](https://github.com/fsnotify/fsnotify). External changes (a file
+created, renamed, modified, or removed) refresh the listing after a short
+debounce. The cursor, selection, and scroll position stay on the same entries,
+finished directory sizes are reused, and the status line is not overwritten. A
+watch failure disables automatic refresh without affecting browsing.
+
 Finished sizes are cached for the session. Navigating back, toggling hidden
 files, or toggling `z` off and on reuses them and only walks directories that
 were never measured. Press `r` to reload the listing and recompute sizes after
