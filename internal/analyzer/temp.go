@@ -14,6 +14,7 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/filters"
+	"github.com/MPCodeWriter21/digo-tui/internal/special"
 )
 
 // TempCategory groups useless-file results.
@@ -115,6 +116,7 @@ type TempItem struct {
 	Size    int64
 	ModTime time.Time
 	Pattern string
+	Kind    special.Kind
 	IsDir   bool
 }
 
@@ -318,7 +320,7 @@ func matchTempPatterns(patterns []string, entry Entry, caseInsensitive bool) (st
 }
 
 func tempItem(entry Entry, pattern string) TempItem {
-	return TempItem{
+	item := TempItem{
 		Path:    entry.Path,
 		RelPath: entry.RelPath,
 		Name:    entry.Name,
@@ -327,6 +329,10 @@ func tempItem(entry Entry, pattern string) TempItem {
 		Pattern: pattern,
 		IsDir:   entry.IsDir(),
 	}
+	if item.IsDir {
+		item.Kind = special.Detect(entry.Path)
+	}
+	return item
 }
 
 func appendTempGroup(groups []TempGroup, category TempCategory, items []TempItem) []TempGroup {

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/MPCodeWriter21/digo-tui/internal/special"
 )
 
 func runTempScan(t *testing.T, root string, options TempOptions) TempResult {
@@ -126,5 +128,18 @@ func TestMatchTempPatterns(t *testing.T) {
 	entry = Entry{Name: "draft.tmp", RelPath: "deep/draft.tmp"}
 	if pattern, ok := matchTempPatterns([]string{"deep/*.tmp"}, entry, false); !ok || pattern != "deep/*.tmp" {
 		t.Fatalf("relative path match = %q, %v", pattern, ok)
+	}
+}
+
+func TestTempItemDetectsKind(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, ".git", "HEAD"), "x")
+	if err := os.MkdirAll(filepath.Join(dir, ".git", "objects"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	item := tempItem(Entry{Path: dir, Name: ".git", Kind: KindDirectory}, "")
+	if item.Kind != special.Git {
+		t.Fatalf("kind = %q, want %q", item.Kind, special.Git)
 	}
 }

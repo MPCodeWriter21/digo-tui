@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/MPCodeWriter21/digo-tui/internal/special"
 )
 
 func write(t *testing.T, path, content string) {
@@ -65,6 +67,34 @@ func TestReadDirReportsBrokenSymlink(t *testing.T) {
 	}
 	if got := TypeLabel(entries[0]); got != "link!" {
 		t.Fatalf("label = %q", got)
+	}
+}
+
+func TestReadDirDetectsSpecialKind(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "repo", ".git", "HEAD"), "ref: refs/heads/main\n")
+	if err := os.MkdirAll(filepath.Join(root, "repo", ".git", "objects"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	write(t, filepath.Join(root, "venv", "pyvenv.cfg"), "home = /usr/bin\n")
+	write(t, filepath.Join(root, "app", "package.json"), `{"name":"app"}`)
+
+	entries, err := ReadDir(root, true)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	kinds := make(map[string]special.Kind, len(entries))
+	for _, entry := range entries {
+		kinds[entry.Name] = entry.Kind
+	}
+	if kinds["repo"] != special.Git {
+		t.Fatalf("repo kind = %q", kinds["repo"])
+	}
+	if kinds["venv"] != special.PythonVenv {
+		t.Fatalf("venv kind = %q", kinds["venv"])
+	}
+	if kinds["app"] != special.NodeProject {
+		t.Fatalf("app kind = %q", kinds["app"])
 	}
 }
 

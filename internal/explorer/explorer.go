@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/MPCodeWriter21/digo-tui/internal/special"
 )
 
 // SortField selects the explorer ordering key.
@@ -64,6 +66,7 @@ type Entry struct {
 	IsDir     bool
 	IsSymlink bool
 	Broken    bool
+	Kind      special.Kind
 	Size      int64
 	ModTime   time.Time
 	Mode      fs.FileMode
@@ -103,6 +106,8 @@ func ReadDir(dir string, showHidden bool) ([]Entry, error) {
 			if _, err := os.Stat(entry.Path); err != nil {
 				entry.Broken = true
 			}
+		} else if entry.IsDir {
+			entry.Kind = special.Detect(entry.Path)
 		}
 		entries = append(entries, entry)
 	}
