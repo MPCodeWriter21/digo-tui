@@ -181,8 +181,8 @@ func TestFindDuplicatesMinSize(t *testing.T) {
 		Strategy: DuplicateBySizeSamples,
 		MinSize:  5,
 	})
-	if result.Files != 4 {
-		t.Fatalf("files = %d, want 4", result.Files)
+	if result.Files != 2 {
+		t.Fatalf("files = %d, want 2", result.Files)
 	}
 	if result.Candidates != 2 {
 		t.Fatalf("candidates = %d, want 2", result.Candidates)

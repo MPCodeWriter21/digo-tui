@@ -32,6 +32,9 @@ func TestDefaults(t *testing.T) {
 	if cfg.Duplicates.SampleBytes != defaultSampleBytes {
 		t.Fatalf("sample bytes = %d, want %d", cfg.Duplicates.SampleBytes, defaultSampleBytes)
 	}
+	if cfg.Duplicates.MinSize != defaultMinBytes {
+		t.Fatalf("min size = %d, want %d", cfg.Duplicates.MinSize, defaultMinBytes)
+	}
 	if !cfg.Temp.UseBuiltinPatterns {
 		t.Fatal("builtin temp patterns should default to true")
 	}

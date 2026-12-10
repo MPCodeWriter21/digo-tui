@@ -26,6 +26,7 @@ const (
 	defaultTheme       = "digo-dark"
 	defaultStartScreen = "explorer"
 	defaultSampleBytes = 4 * 1024
+	defaultMinBytes    = 4 * 1024
 )
 
 // Strategy selects how duplicate files are matched.
@@ -108,7 +109,7 @@ func Defaults() Config {
 		Duplicates: DuplicateConfig{
 			Strategy:    StrategySizeSamples,
 			SampleBytes: defaultSampleBytes,
-			MinSize:     1,
+			MinSize:     defaultMinBytes,
 		},
 		Temp: TempConfig{
 			UseBuiltinPatterns: true,

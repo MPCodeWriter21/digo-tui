@@ -114,9 +114,10 @@ type DuplicateGroup struct {
 	Wasted int64
 }
 
-// DuplicateResult summarises a scan. Files counts regular files seen through
-// the filters; Candidates counts files at or above MinSize after hard-link
-// aliases are removed. Bytes is the total size of the candidates.
+// DuplicateResult summarises a scan. Files counts regular files at or above
+// MinSize; smaller files never leave the walker. Candidates counts those files
+// after hard-link aliases are removed. Bytes is the total size of the
+// candidates.
 type DuplicateResult struct {
 	Groups     []DuplicateGroup
 	Files      int64
@@ -183,6 +184,7 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 		Root:              opts.Root,
 		Workers:           opts.Workers,
 		MaxDepth:          opts.MaxDepth,
+		MinFileSize:       opts.MinSize,
 		Filters:           opts.Filters,
 		TrackFileIdentity: true,
 		Progress: func(progress Progress) {

@@ -52,9 +52,12 @@ type Result struct {
 // Options configure a walk. Root is required. Workers and MaxDepth follow the
 // config conventions: zero means one worker per CPU and unlimited depth.
 type Options struct {
-	Root           string
-	Workers        int
-	MaxDepth       int
+	Root     string
+	Workers  int
+	MaxDepth int
+	// MinFileSize skips regular files smaller than this many bytes before they
+	// are emitted. Zero emits every file.
+	MinFileSize    int64
 	FollowSymlinks bool
 	// TrackFileIdentity retains file identity so Entry.SameFile can detect
 	// hard-link aliases. It costs memory per emitted entry.
