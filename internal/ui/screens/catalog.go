@@ -83,7 +83,7 @@ var catalog = []Descriptor{
 		Description: "See what takes space, grouped by file type.",
 		Roadmap: []string{
 			"Percentages by file count and total size",
-			"Whole-tree and per-directory breakdowns",
+			"Whole-tree and current-directory scopes",
 			"Filter-aware aggregation",
 			"Terminal-sized tables and bars",
 		},
@@ -94,9 +94,9 @@ var catalog = []Descriptor{
 		Description: "View and edit the Digo configuration.",
 		Roadmap: []string{
 			"Theme selection and start screen",
-			"Duplicate strategy and sample sizes",
-			"Scan workers, depth, and temp patterns",
-			"Save and reset with validation feedback",
+			"Duplicate strategies, media options, sample and minimum sizes",
+			"Scan workers, depth, temp patterns, and trash behaviour",
+			"Save, defaults reset, and revert with inline validation",
 		},
 	},
 }

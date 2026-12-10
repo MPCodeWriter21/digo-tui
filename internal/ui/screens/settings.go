@@ -1,0 +1,572 @@
+package screens
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/MPCodeWriter21/digo-tui/internal/config"
+	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
+)
+
+// SettingsOptions configure the editable settings screen.
+type SettingsOptions struct {
+	Config       config.Config
+	Path         string
+	Save         func(config.Config) error
+	Themes       []string
+	StartScreens []string
+}
+
+// SettingsSaved reports a configuration that was validated and written.
+type SettingsSaved struct {
+	Config config.Config
+}
+
+type settingKind int
+
+const (
+	settingBool settingKind = iota
+	settingChoice
+	settingInt
+	settingFloat
+	settingList
+)
+
+type settingField struct {
+	Key   string
+	Label string
+	Kind  settingKind
+	Hint  string
+}
+
+var settingFields = []settingField{
+	{Key: "theme", Label: "Theme", Kind: settingChoice, Hint: "left/right cycles the theme palette"},
+	{Key: "start_screen", Label: "Start screen", Kind: settingChoice, Hint: "left/right cycles the startup tab"},
+	{Key: "ui.show_hidden", Label: "Show hidden", Kind: settingBool, Hint: "space toggles hidden files in the Explorer"},
+	{Key: "ui.nerd_fonts", Label: "Nerd fonts", Kind: settingBool, Hint: "space toggles nerd font icons"},
+	{Key: "analysis.max_depth", Label: "Scan depth", Kind: settingInt, Hint: "0 means unlimited; left/right adjust by one"},
+	{Key: "analysis.workers", Label: "Scan workers", Kind: settingInt, Hint: "0 means one per CPU; left/right adjust by one"},
+	{Key: "duplicates.strategy", Label: "Duplicate strategy", Kind: settingChoice, Hint: "left/right cycles the matching strategy"},
+	{Key: "duplicates.sample_bytes", Label: "Sample bytes", Kind: settingInt, Hint: "bytes sampled per end; enter accepts suffixes"},
+	{Key: "duplicates.min_size", Label: "Minimum size", Kind: settingInt, Hint: "smaller files are skipped; enter accepts suffixes"},
+	{Key: "duplicates.media_fuzzy", Label: "Media fuzzy", Kind: settingBool, Hint: "space enables similar-title matching for media-name"},
+	{Key: "duplicates.fuzzy_threshold", Label: "Fuzzy threshold", Kind: settingFloat, Hint: "0 to 1; left/right adjust by 0.05"},
+	{Key: "duplicates.cross_extension", Label: "Cross extension", Kind: settingBool, Hint: "space groups media titles across container formats"},
+	{Key: "duplicates.media_tokens", Label: "Media tokens", Kind: settingList, Hint: "comma-separated release tags to strip"},
+	{Key: "temp.use_builtin_patterns", Label: "Builtin temp patterns", Kind: settingBool, Hint: "space toggles the built-in temp-file patterns"},
+	{Key: "temp.patterns", Label: "Temp patterns", Kind: settingList, Hint: "comma-separated extra glob patterns"},
+	{Key: "delete.use_trash", Label: "Use trash", Kind: settingBool, Hint: "space switches between trash and permanent deletion"},
+}
+
+var duplicateStrategyChoices = []string{
+	"size-samples", "full-hash", "full-bytes", "name", "media-name", "media-name-fuzzy",
+}
+
+type settingsState struct {
+	original config.Config
+	form     config.Config
+	path     string
+	save     func(config.Config) error
+	themes   []string
+	screens  []string
+
+	cursor  int
+	offset  int
+	editing bool
+	input   string
+	status  string
+	err     error
+}
+
+// Settings is the editable configuration screen.
+type SettingsScreen struct {
+	state *settingsState
+}
+
+// NewSettings builds the settings screen.
+func NewSettings(options SettingsOptions) Screen {
+	return SettingsScreen{state: &settingsState{
+		original: options.Config,
+		form:     options.Config,
+		path:     options.Path,
+		save:     options.Save,
+		themes:   options.Themes,
+		screens:  options.StartScreens,
+	}}
+}
+
+// Init implements Screen.
+func (s SettingsScreen) Init() tea.Cmd { return nil }
+
+// Bindings implements HelpProvider.
+func (s SettingsScreen) Bindings() []HelpBinding {
+	return []HelpBinding{
+		{Keys: "j / k", Description: "move down / up"},
+		{Keys: "enter", Description: "edit or cycle the value"},
+		{Keys: "space", Description: "toggle a boolean"},
+		{Keys: "left / right", Description: "cycle or adjust the value"},
+		{Keys: "s", Description: "validate and save"},
+		{Keys: "r", Description: "load defaults"},
+		{Keys: "esc", Description: "revert unsaved changes"},
+	}
+}
+
+// CapturesTextInput reports whether a value is being edited.
+func (s SettingsScreen) CapturesTextInput() bool { return s.state != nil && s.state.editing }
+
+// Update implements Screen.
+func (s SettingsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
+	key, ok := msg.(tea.KeyMsg)
+	if !ok {
+		return s, nil
+	}
+	state := s.state
+	if state.editing {
+		return s.handleEditKey(key)
+	}
+
+	field, ok := state.focused()
+	if !ok {
+		return s, nil
+	}
+	switch key.String() {
+	case "up", "k":
+		state.move(-1)
+	case "down", "j":
+		state.move(1)
+	case "home", "g":
+		state.cursor = 0
+	case "end", "G":
+		state.cursor = len(settingFields) - 1
+	case "enter":
+		switch field.Kind {
+		case settingBool:
+			state.toggle(field)
+		case settingChoice:
+			state.adjust(field, 1)
+		default:
+			state.startEdit(field)
+		}
+	case " ":
+		if field.Kind == settingBool {
+			state.toggle(field)
+		} else {
+			state.status = field.Label + " is changed with enter or left/right."
+		}
+	case "left":
+		state.adjust(field, -1)
+	case "right":
+		state.adjust(field, 1)
+	case "s":
+		return s, s.saveForm()
+	case "r":
+		state.form = config.Defaults()
+		state.dropError()
+		state.status = "Defaults loaded. Press s to save them."
+	case "esc":
+		state.form = state.original
+		state.dropError()
+		state.status = "Reverted to the last saved configuration."
+	}
+	return s, nil
+}
+
+func (s SettingsScreen) handleEditKey(key tea.KeyMsg) (Screen, tea.Cmd) {
+	state := s.state
+	field, ok := state.focused()
+	if !ok {
+		state.editing = false
+		return s, nil
+	}
+	switch key.String() {
+	case "esc":
+		state.editing = false
+		state.input = ""
+		state.status = "Edit cancelled."
+		return s, nil
+	case "enter":
+		if err := state.commitEdit(field); err != nil {
+			state.err = err
+			state.status = err.Error()
+			return s, nil
+		}
+		state.editing = false
+		state.input = ""
+		state.dropError()
+		state.status = field.Label + " updated. Press s to save."
+		return s, nil
+	case "backspace":
+		if state.input != "" {
+			runes := []rune(state.input)
+			state.input = string(runes[:len(runes)-1])
+		}
+	case "ctrl+u":
+		state.input = ""
+	default:
+		switch key.Type {
+		case tea.KeyRunes:
+			state.input += string(key.Runes)
+		case tea.KeySpace:
+			state.input += " "
+		}
+	}
+	return s, nil
+}
+
+func (s SettingsScreen) saveForm() tea.Cmd {
+	state := s.state
+	form := state.form
+	if err := form.Validate(); err != nil {
+		state.err = err
+		state.status = "Fix the configuration errors before saving: " + err.Error()
+		return nil
+	}
+	if state.save == nil {
+		state.err = fmt.Errorf("no config writer")
+		state.status = "This session cannot save the configuration."
+		return nil
+	}
+	if err := state.save(form); err != nil {
+		state.err = err
+		state.status = "Could not save the configuration: " + err.Error()
+		return nil
+	}
+	state.original = form
+	state.err = nil
+	state.status = "Saved to " + state.path + "."
+	return func() tea.Msg { return SettingsSaved{Config: form} }
+}
+
+func (s *settingsState) focused() (settingField, bool) {
+	if s.cursor < 0 || s.cursor >= len(settingFields) {
+		return settingField{}, false
+	}
+	return settingFields[s.cursor], true
+}
+
+func (s *settingsState) move(delta int) {
+	total := len(settingFields)
+	if total == 0 {
+		return
+	}
+	s.cursor += delta
+	if s.cursor < 0 {
+		s.cursor = 0
+	}
+	if s.cursor >= total {
+		s.cursor = total - 1
+	}
+}
+
+func (s *settingsState) dropError() {
+	s.err = nil
+}
+
+func (s *settingsState) toggle(field settingField) {
+	switch field.Key {
+	case "ui.show_hidden":
+		s.form.UI.ShowHidden = !s.form.UI.ShowHidden
+	case "ui.nerd_fonts":
+		s.form.UI.NerdFonts = !s.form.UI.NerdFonts
+	case "duplicates.media_fuzzy":
+		s.form.Duplicates.MediaFuzzy = !s.form.Duplicates.MediaFuzzy
+	case "duplicates.cross_extension":
+		s.form.Duplicates.CrossExtension = !s.form.Duplicates.CrossExtension
+	case "temp.use_builtin_patterns":
+		s.form.Temp.UseBuiltinPatterns = !s.form.Temp.UseBuiltinPatterns
+	case "delete.use_trash":
+		s.form.Delete.UseTrash = !s.form.Delete.UseTrash
+	default:
+		return
+	}
+	s.dropError()
+	s.status = field.Label + " updated. Press s to save."
+}
+
+func (s *settingsState) adjust(field settingField, delta int) {
+	switch field.Key {
+	case "theme":
+		s.form.Theme = cycleChoice(s.form.Theme, s.themes, delta)
+	case "start_screen":
+		s.form.StartScreen = cycleChoice(s.form.StartScreen, s.screens, delta)
+	case "duplicates.strategy":
+		s.form.Duplicates.Strategy = config.Strategy(cycleChoice(
+			string(s.form.Duplicates.Strategy), duplicateStrategyChoices, delta))
+	case "analysis.max_depth":
+		s.form.Analysis.MaxDepth = clampInt(s.form.Analysis.MaxDepth+delta, 0, 1024)
+	case "analysis.workers":
+		s.form.Analysis.Workers = clampInt(s.form.Analysis.Workers+delta, 0, 256)
+	case "duplicates.sample_bytes":
+		s.form.Duplicates.SampleBytes = clampInt64(s.form.Duplicates.SampleBytes+int64(delta)*1024, 0, 1<<30)
+	case "duplicates.min_size":
+		s.form.Duplicates.MinSize = clampInt64(s.form.Duplicates.MinSize+int64(delta)*1024, 0, 1<<40)
+	case "duplicates.fuzzy_threshold":
+		s.form.Duplicates.FuzzyThreshold = clampFloat(s.form.Duplicates.FuzzyThreshold+float64(delta)*0.05, 0, 1)
+	default:
+		s.status = field.Label + " is edited with enter."
+		return
+	}
+	s.dropError()
+	s.status = field.Label + " updated. Press s to save."
+}
+
+func (s *settingsState) startEdit(field settingField) {
+	s.editing = true
+	s.input = s.editSeed(field)
+	s.status = "Editing " + strings.ToLower(field.Label) + ". Enter applies, esc cancels."
+}
+
+func (s *settingsState) editSeed(field settingField) string {
+	switch field.Key {
+	case "analysis.max_depth":
+		return strconv.Itoa(s.form.Analysis.MaxDepth)
+	case "analysis.workers":
+		return strconv.Itoa(s.form.Analysis.Workers)
+	case "duplicates.sample_bytes":
+		return strconv.FormatInt(s.form.Duplicates.SampleBytes, 10)
+	case "duplicates.min_size":
+		return strconv.FormatInt(s.form.Duplicates.MinSize, 10)
+	case "duplicates.fuzzy_threshold":
+		return strconv.FormatFloat(s.form.Duplicates.FuzzyThreshold, 'f', 2, 64)
+	case "duplicates.media_tokens":
+		return strings.Join(s.form.Duplicates.MediaTokens, ", ")
+	case "temp.patterns":
+		return strings.Join(s.form.Temp.Patterns, ", ")
+	}
+	return ""
+}
+
+func (s *settingsState) commitEdit(field settingField) error {
+	value := strings.TrimSpace(s.input)
+	switch field.Key {
+	case "analysis.max_depth":
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed < 0 {
+			return fmt.Errorf("scan depth must be zero or a positive number")
+		}
+		s.form.Analysis.MaxDepth = parsed
+	case "analysis.workers":
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed < 0 {
+			return fmt.Errorf("scan workers must be zero or a positive number")
+		}
+		s.form.Analysis.Workers = parsed
+	case "duplicates.sample_bytes":
+		parsed, err := parseSizeInput(value)
+		if err != nil {
+			return err
+		}
+		s.form.Duplicates.SampleBytes = parsed
+	case "duplicates.min_size":
+		parsed, err := parseSizeInput(value)
+		if err != nil {
+			return err
+		}
+		s.form.Duplicates.MinSize = parsed
+	case "duplicates.fuzzy_threshold":
+		parsed, err := strconv.ParseFloat(value, 64)
+		if err != nil || parsed < 0 || parsed > 1 {
+			return fmt.Errorf("fuzzy threshold must be between 0 and 1")
+		}
+		s.form.Duplicates.FuzzyThreshold = parsed
+	case "duplicates.media_tokens":
+		s.form.Duplicates.MediaTokens = splitList(value)
+	case "temp.patterns":
+		s.form.Temp.Patterns = splitList(value)
+	default:
+		return fmt.Errorf("%s is changed with left/right or space", field.Label)
+	}
+	return nil
+}
+
+func splitList(value string) []string {
+	parts := strings.Split(value, ",")
+	items := make([]string, 0, len(parts))
+	for _, part := range parts {
+		trimmed := strings.TrimSpace(part)
+		if trimmed != "" {
+			items = append(items, trimmed)
+		}
+	}
+	return items
+}
+
+func cycleChoice(current string, choices []string, delta int) string {
+	if len(choices) == 0 {
+		return current
+	}
+	index := -1
+	for i, choice := range choices {
+		if choice == current {
+			index = i
+			break
+		}
+	}
+	if index < 0 {
+		if delta < 0 {
+			return choices[len(choices)-1]
+		}
+		return choices[0]
+	}
+	index = (index + delta + len(choices)) % len(choices)
+	return choices[index]
+}
+
+func clampInt(value, low, high int) int {
+	if value < low {
+		return low
+	}
+	if value > high {
+		return high
+	}
+	return value
+}
+
+func clampInt64(value, low, high int64) int64 {
+	if value < low {
+		return low
+	}
+	if value > high {
+		return high
+	}
+	return value
+}
+
+func clampFloat(value, low, high float64) float64 {
+	if value < low {
+		return low
+	}
+	if value > high {
+		return high
+	}
+	return value
+}
+
+func (s *settingsState) display(field settingField) string {
+	switch field.Key {
+	case "theme":
+		return s.form.Theme
+	case "start_screen":
+		return s.form.StartScreen
+	case "ui.show_hidden":
+		return onOff(s.form.UI.ShowHidden)
+	case "ui.nerd_fonts":
+		return onOff(s.form.UI.NerdFonts)
+	case "analysis.max_depth":
+		if s.form.Analysis.MaxDepth == 0 {
+			return "unlimited"
+		}
+		return strconv.Itoa(s.form.Analysis.MaxDepth)
+	case "analysis.workers":
+		if s.form.Analysis.Workers == 0 {
+			return "auto"
+		}
+		return strconv.Itoa(s.form.Analysis.Workers)
+	case "duplicates.strategy":
+		return string(s.form.Duplicates.Strategy)
+	case "duplicates.sample_bytes":
+		return fmt.Sprintf("%s (%d bytes)", humanBytes(s.form.Duplicates.SampleBytes), s.form.Duplicates.SampleBytes)
+	case "duplicates.min_size":
+		return fmt.Sprintf("%s (%d bytes)", humanBytes(s.form.Duplicates.MinSize), s.form.Duplicates.MinSize)
+	case "duplicates.media_fuzzy":
+		return onOff(s.form.Duplicates.MediaFuzzy)
+	case "duplicates.fuzzy_threshold":
+		return strconv.FormatFloat(s.form.Duplicates.FuzzyThreshold, 'f', 2, 64)
+	case "duplicates.cross_extension":
+		return onOff(s.form.Duplicates.CrossExtension)
+	case "duplicates.media_tokens":
+		return listLabel(s.form.Duplicates.MediaTokens)
+	case "temp.use_builtin_patterns":
+		return onOff(s.form.Temp.UseBuiltinPatterns)
+	case "temp.patterns":
+		return listLabel(s.form.Temp.Patterns)
+	case "delete.use_trash":
+		return onOff(s.form.Delete.UseTrash)
+	}
+	return ""
+}
+
+func listLabel(items []string) string {
+	if len(items) == 0 {
+		return "(none)"
+	}
+	return strings.Join(items, ", ")
+}
+
+// View implements Screen.
+func (s SettingsScreen) View(styles theme.Styles, width, height int) string {
+	width = clampWidth(width)
+	state := s.state
+
+	lines := []string{
+		styles.Title.Render("Settings"),
+		styles.Muted.Render(truncatePlain("Config: "+state.path, width)),
+	}
+	statusStyle := styles.Body
+	if state.err != nil {
+		statusStyle = styles.Error
+	}
+	status := state.status
+	if status == "" {
+		status = "Edit values, then press s to validate and save."
+	}
+	lines = append(lines, statusStyle.Render(truncatePlain(status, width)), "")
+
+	available := height - len(lines) - 1
+	if available < 1 {
+		available = 1
+	}
+	state.ensureVisible(available)
+	labelWidth := 20
+	if width < 60 {
+		labelWidth = 16
+	}
+	end := state.offset + available
+	if end > len(settingFields) {
+		end = len(settingFields)
+	}
+	for index := state.offset; index < end; index++ {
+		field := settingFields[index]
+		focused := index == state.cursor
+		prefix := "  "
+		labelStyle := styles.Body
+		valueStyle := styles.Muted
+		if focused {
+			prefix = styles.Accent.Render("› ")
+			labelStyle = styles.Accent
+			valueStyle = styles.Body
+		}
+		value := state.display(field)
+		if focused && state.editing {
+			value = state.input + "_"
+		}
+		line := fmt.Sprintf("%-*s  %s", labelWidth, field.Label, value)
+		lines = append(lines, prefix+labelStyle.Render(truncatePlain(line, maxInt(4, width-2))))
+		_ = valueStyle
+	}
+
+	if field, ok := state.focused(); ok {
+		lines = append(lines, "", styles.Muted.Render(truncatePlain(field.Hint, width)))
+	}
+	lines = append(lines, styles.Muted.Render(truncatePlain(
+		"enter edit/cycle  space toggle  left/right adjust  s save  r defaults  esc revert", width)))
+	if len(lines) > height {
+		lines = lines[:maxInt(1, height)]
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (s *settingsState) ensureVisible(height int) {
+	if s.cursor < s.offset {
+		s.offset = s.cursor
+	}
+	if s.cursor >= s.offset+height {
+		s.offset = s.cursor - height + 1
+	}
+	if s.offset < 0 {
+		s.offset = 0
+	}
+}

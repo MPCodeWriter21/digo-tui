@@ -30,10 +30,24 @@ project-local file wins over the user file.
 | `duplicates.sample_bytes` | int | `4096` | Bytes sampled from the start and end of a file. |
 | `duplicates.min_size` | int | `4096` | Files smaller than this are skipped by the walker and never compared. |
 | `duplicates.fuzzy_threshold` | float | `0.85` | Minimum normalized-title similarity for `media-name-fuzzy`, between `0` and `1`. |
+| `duplicates.media_fuzzy` | bool | `false` | Treat `media-name` as `media-name-fuzzy`. |
+| `duplicates.cross_extension` | bool | `true` | Group media titles across container extensions. `false` requires the same extension. |
 | `duplicates.media_tokens` | string list | `[]` | Extra release tags removed when normalizing media titles. |
+| `filters.case_insensitive` | bool | `false` | Match rule globs and extensions without case. Always on for Windows. |
+| `filters.includes` | rule list | `[]` | Only entries matching at least one rule are emitted. Empty keeps everything. |
+| `filters.excludes` | rule list | `[]` | Matching entries are hidden; matching directories are pruned. |
 | `temp.use_builtin_patterns` | bool | `true` | Include the built-in temp and backup patterns. |
 | `temp.patterns` | string list | `[]` | Extra glob patterns. Patterns without a slash match names; patterns with a slash match relative paths. |
 | `delete.use_trash` | bool | `true` | Send deletions to the OS trash instead of deleting permanently. |
+
+Each filter rule accepts these optional fields; an empty rule matches nothing:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `pattern` | string | Doublestar glob matched against the full path and the relative path. |
+| `extensions` | string list | Extensions with or without the dot. |
+| `min_size` / `max_size` | int | Byte bounds; files only. |
+| `modified_after` / `modified_before` | string | RFC 3339 timestamps; files only. |
 
 ## Example
 
@@ -54,7 +68,18 @@ strategy = "size-samples"
 sample_bytes = 4096
 min_size = 4096
 fuzzy_threshold = 0.85
+media_fuzzy = false
+cross_extension = true
 media_tokens = ["my-release-group"]
+
+[filters]
+case_insensitive = false
+
+[[filters.includes]]
+pattern = "**/*.go"
+
+[[filters.excludes]]
+extensions = ["tmp"]
 
 [temp]
 use_builtin_patterns = true
@@ -78,8 +103,11 @@ use_trash = true
 - Invalid values owned by config (`duplicates.strategy`, negative numbers,
   empty strings) stop startup with a clear error.
 - Saves are atomic. The current saver writes the typed document, so comments
-  in a hand-edited file are not preserved; the settings screen milestone will
-  revisit that if round-tripping comments becomes important.
+  in a hand-edited file are not preserved.
+- The Settings screen edits these values in place. `s` validates and saves to
+  the loaded file, `r` loads defaults without saving, and `esc` reverts to the
+  last saved configuration. Validation errors stay on screen; they never exit
+  the app. Theme and start-screen changes take effect on the next start.
 - The Duplicates screen saves `duplicates.min_size` immediately when you press
   `m` and apply a value. The write targets the config file the app loaded
   (`WritePath`), creating it when it does not exist.

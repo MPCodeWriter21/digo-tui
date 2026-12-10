@@ -24,7 +24,7 @@ shortcuts. Press `?` or `esc` to close it.
 | `space` | Select the focused entry |
 | `y` | Copy the focused path |
 | `Y` | Copy the selected paths, one per line; falls back to the focused path |
-| `A` / `esc` | Select all exact groups / clear the selection (fuzzy groups are skipped) |
+| `A` / `esc` | Select all / clear the selection |
 | `o` | Reveal the focused entry in the file manager |
 | `/` | Filter the current listing by name |
 | `f` / `c` | Search names / names and contents recursively |
@@ -44,8 +44,8 @@ placeholder until a size is ready. Finished sizes are cached, so navigation,
 hidden-file changes, and toggling `z` reuse them; only `r` reloads and
 recomputes them. Sorting by size uses the measured directory sizes.
 
-The analysis menu runs the duplicate finder or the temp-file finder on a
-directory without leaving the Explorer. The target is the focused directory,
+The analysis menu runs the duplicate finder, the temp-file finder, or the
+file-type statistics on a directory without leaving the Explorer. The target is the focused directory,
 or the Explorer's current directory when the cursor is on a file. Choosing an
 entry switches to that tab and starts the scan immediately.
 
@@ -60,7 +60,7 @@ entry switches to that tab and starts the scan immediately.
 | `g` / `G` | First / last row |
 | `space` | Select a file or group |
 | `y` / `Y` | Copy the focused path or the selected paths |
-| `A` / `esc` | Select all / clear the selection |
+| `A` / `esc` | Select all exact groups / clear the selection (fuzzy groups are skipped) |
 | `J` / `K` | Next / previous group |
 | `o` | Reveal the focused file in the file manager |
 | `d` / `delete` | Delete selected files |
@@ -90,6 +90,19 @@ entry switches to that tab and starts the scan immediately.
 | `J` / `K` | Next / previous category |
 | `o` | Reveal the focused item in the file manager |
 | `d` / `delete` | Delete selected items |
+
+## Settings
+
+| Key | Action |
+| --- | --- |
+| `j` / `k` | Move down / up |
+| `g` / `G` | First / last field |
+| `enter` | Edit a value, cycle a choice, or toggle a boolean |
+| `space` | Toggle a boolean |
+| `left` / `right` | Cycle a choice or adjust a number |
+| `s` | Validate and save to the loaded config file |
+| `r` | Load defaults without saving |
+| `esc` | Revert to the last saved configuration |
 
 ## Delete confirmation
 

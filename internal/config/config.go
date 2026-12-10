@@ -8,11 +8,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/MPCodeWriter21/digo-tui/internal/filters"
 	"github.com/MPCodeWriter21/digo-tui/internal/platform"
 )
 
@@ -69,6 +72,7 @@ type Config struct {
 	UI          UIConfig        `toml:"ui"`
 	Analysis    AnalysisConfig  `toml:"analysis"`
 	Duplicates  DuplicateConfig `toml:"duplicates"`
+	Filters     FilterConfig    `toml:"filters"`
 	Temp        TempConfig      `toml:"temp"`
 	Delete      DeleteConfig    `toml:"delete"`
 }
@@ -94,8 +98,30 @@ type DuplicateConfig struct {
 	MinSize     int64    `toml:"min_size"`
 	// FuzzyThreshold is the minimum similarity for media-name-fuzzy matching.
 	FuzzyThreshold float64 `toml:"fuzzy_threshold"`
+	// MediaFuzzy enables similar-title matching for the media-name strategy.
+	MediaFuzzy bool `toml:"media_fuzzy"`
+	// CrossExtension groups the same title across container extensions.
+	CrossExtension bool `toml:"cross_extension"`
 	// MediaTokens extends the built-in media release-tag dictionary.
 	MediaTokens []string `toml:"media_tokens,omitempty"`
+}
+
+// FilterConfig holds include and exclude rules applied before and after
+// analysis.
+type FilterConfig struct {
+	Includes        []FilterRule `toml:"includes,omitempty"`
+	Excludes        []FilterRule `toml:"excludes,omitempty"`
+	CaseInsensitive bool         `toml:"case_insensitive"`
+}
+
+// FilterRule is one include or exclude rule. Empty fields are ignored.
+type FilterRule struct {
+	Pattern        string   `toml:"pattern,omitempty"`
+	Extensions     []string `toml:"extensions,omitempty"`
+	MinSize        int64    `toml:"min_size,omitempty"`
+	MaxSize        int64    `toml:"max_size,omitempty"`
+	ModifiedAfter  string   `toml:"modified_after,omitempty"`
+	ModifiedBefore string   `toml:"modified_before,omitempty"`
 }
 
 // TempConfig holds temp-file finder defaults.
@@ -127,7 +153,9 @@ func Defaults() Config {
 			SampleBytes:    defaultSampleBytes,
 			MinSize:        defaultMinBytes,
 			FuzzyThreshold: defaultFuzzyThreshold,
+			CrossExtension: true,
 		},
+		Filters: FilterConfig{},
 		Temp: TempConfig{
 			UseBuiltinPatterns: true,
 		},
@@ -177,8 +205,64 @@ func (c Config) Validate() error {
 			problems = append(problems, fmt.Errorf("temp.patterns entry %q is not a valid glob", pattern))
 		}
 	}
+	if _, err := c.Filters.Build(); err != nil {
+		problems = append(problems, err)
+	}
 
 	return errors.Join(problems...)
+}
+
+// Build converts the filter configuration into a matcher set. Case-insensitive
+// matching is always on for Windows and follows the setting elsewhere.
+func (f FilterConfig) Build() (filters.Set, error) {
+	includes, err := buildFilterRules("include", f.Includes)
+	if err != nil {
+		return filters.Set{}, err
+	}
+	excludes, err := buildFilterRules("exclude", f.Excludes)
+	if err != nil {
+		return filters.Set{}, err
+	}
+	return filters.New(includes, excludes, f.CaseInsensitive || runtime.GOOS == "windows")
+}
+
+func buildFilterRules(kind string, rules []FilterRule) ([]filters.Rule, error) {
+	built := make([]filters.Rule, 0, len(rules))
+	for index, rule := range rules {
+		after, err := parseFilterTime(rule.ModifiedAfter)
+		if err != nil {
+			return nil, fmt.Errorf("filters.%s[%d].modified_after: %w", kind, index, err)
+		}
+		before, err := parseFilterTime(rule.ModifiedBefore)
+		if err != nil {
+			return nil, fmt.Errorf("filters.%s[%d].modified_before: %w", kind, index, err)
+		}
+		converted := filters.Rule{
+			Pattern:        strings.TrimSpace(rule.Pattern),
+			Extensions:     rule.Extensions,
+			MinSize:        rule.MinSize,
+			MaxSize:        rule.MaxSize,
+			ModifiedAfter:  after,
+			ModifiedBefore: before,
+		}
+		if err := converted.Validate(); err != nil {
+			return nil, fmt.Errorf("filters.%s[%d]: %w", kind, index, err)
+		}
+		built = append(built, converted)
+	}
+	return built, nil
+}
+
+func parseFilterTime(value string) (time.Time, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return time.Time{}, nil
+	}
+	parsed, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("must be an RFC 3339 timestamp: %w", err)
+	}
+	return parsed, nil
 }
 
 // Location describes where configuration is read from and written to.

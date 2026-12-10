@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeTempFile(t *testing.T, path, content string) {
@@ -293,5 +294,47 @@ func TestLocatorRejectsDirectoryConfig(t *testing.T) {
 	}
 	if _, err := (Locator{UserConfigDir: t.TempDir()}).Resolve(startDir, ""); err == nil {
 		t.Fatal("Resolve accepted a directory as config")
+	}
+}
+
+func TestDuplicateMediaDefaultsAndFlags(t *testing.T) {
+	cfg := Defaults()
+	if !cfg.Duplicates.CrossExtension {
+		t.Fatal("cross-extension should default to true")
+	}
+	if cfg.Duplicates.MediaFuzzy {
+		t.Fatal("media fuzzy should default to false")
+	}
+}
+
+func TestFilterConfigBuild(t *testing.T) {
+	cfg := FilterConfig{
+		Includes: []FilterRule{{Pattern: "**/*.go", MinSize: 10}},
+		Excludes: []FilterRule{{Extensions: []string{"tmp"}, ModifiedAfter: "2024-01-02T03:04:05Z"}},
+	}
+	set, err := cfg.Build()
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if len(set.Includes) != 1 || len(set.Excludes) != 1 {
+		t.Fatalf("rules = %d includes, %d excludes", len(set.Includes), len(set.Excludes))
+	}
+	if !set.Excludes[0].ModifiedAfter.Equal(time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)) {
+		t.Fatalf("modified after = %v", set.Excludes[0].ModifiedAfter)
+	}
+}
+
+func TestFilterConfigRejectsBadTimestamp(t *testing.T) {
+	cfg := FilterConfig{Includes: []FilterRule{{ModifiedAfter: "yesterday"}}}
+	if _, err := cfg.Build(); err == nil || !strings.Contains(err.Error(), "RFC 3339") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestValidateRejectsBadFilters(t *testing.T) {
+	cfg := Defaults()
+	cfg.Filters.Excludes = []FilterRule{{Pattern: "["}}
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "filters.exclude") {
+		t.Fatalf("error = %v", err)
 	}
 }

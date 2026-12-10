@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
+	"github.com/MPCodeWriter21/digo-tui/internal/filters"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
 	"github.com/MPCodeWriter21/digo-tui/internal/reveal"
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
@@ -35,6 +36,11 @@ type DuplicateOptions struct {
 	FuzzyThreshold float64
 	// MediaTokens extends the built-in media release-tag dictionary.
 	MediaTokens []string
+	// MediaRequireSameExtension limits media matching to one container
+	// extension.
+	MediaRequireSameExtension bool
+	// Filters restricts the walked candidates. Zero value keeps every file.
+	Filters filters.Set
 	// SaveMinSize persists a new minimum size. Nil keeps the change for the
 	// current session only.
 	SaveMinSize func(int64) error
@@ -572,14 +578,16 @@ func (d DuplicateFinder) startScan() tea.Cmd {
 	go func() {
 		defer close(done)
 		result, err := analyzer.FindDuplicates(ctx, analyzer.DuplicateOptions{
-			Root:           options.Root,
-			Strategy:       options.Strategy,
-			SampleSize:     options.SampleSize,
-			MinSize:        options.MinSize,
-			FuzzyThreshold: options.FuzzyThreshold,
-			MediaTokens:    options.MediaTokens,
-			MaxDepth:       options.MaxDepth,
-			Workers:        options.Workers,
+			Root:                      options.Root,
+			Strategy:                  options.Strategy,
+			SampleSize:                options.SampleSize,
+			MinSize:                   options.MinSize,
+			FuzzyThreshold:            options.FuzzyThreshold,
+			MediaTokens:               options.MediaTokens,
+			MediaRequireSameExtension: options.MediaRequireSameExtension,
+			Filters:                   options.Filters,
+			MaxDepth:                  options.MaxDepth,
+			Workers:                   options.Workers,
 			Progress: func(progress analyzer.DuplicateProgress) {
 				snapshot := progress
 				select {

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
@@ -107,6 +108,9 @@ type DuplicateOptions struct {
 	FuzzyThreshold float64
 	// MediaTokens extends the built-in release-tag dictionary.
 	MediaTokens []string
+	// MediaRequireSameExtension limits media matching to one container
+	// extension. Zero keeps cross-extension matching.
+	MediaRequireSameExtension bool
 }
 
 // DuplicateFile is one file in a duplicate group.
@@ -288,7 +292,7 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 		buckets = bucketByName(candidates)
 	case DuplicateByMediaName, DuplicateByMediaNameFuzzy:
 		normalizer = NewMediaNormalizer(opts.MediaTokens)
-		buckets = bucketByMediaName(candidates, normalizer)
+		buckets = bucketByMediaName(candidates, normalizer, !opts.MediaRequireSameExtension)
 	case DuplicateByFullBytes:
 		buckets, probeErrs, probeErr = bucketByBytes(ctx, candidates, workers, reporter)
 	default:
@@ -408,10 +412,10 @@ func bucketByName(candidates []duplicateCandidate) map[string][]int {
 
 // bucketByMediaName groups media candidates by media class and normalized
 // title. Files outside a known media container are ignored.
-func bucketByMediaName(candidates []duplicateCandidate, normalizer *MediaNormalizer) map[string][]int {
+func bucketByMediaName(candidates []duplicateCandidate, normalizer *MediaNormalizer, crossExtension bool) map[string][]int {
 	buckets := make(map[string][]int)
 	for index, candidate := range candidates {
-		key, ok := mediaBucketKey(candidate.entry.Name, normalizer)
+		key, ok := mediaBucketKey(candidate.entry.Name, normalizer, crossExtension)
 		if !ok {
 			continue
 		}
@@ -420,12 +424,16 @@ func bucketByMediaName(candidates []duplicateCandidate, normalizer *MediaNormali
 	return buckets
 }
 
-func mediaBucketKey(name string, normalizer *MediaNormalizer) (string, bool) {
+func mediaBucketKey(name string, normalizer *MediaNormalizer, crossExtension bool) (string, bool) {
 	normalized := normalizeMediaName(normalizer, name)
 	if normalized.class == MediaNone || normalized.title == "" {
 		return "", false
 	}
-	return strconv.Itoa(int(normalized.class)) + "\x00" + normalized.title, true
+	key := strconv.Itoa(int(normalized.class)) + "\x00" + normalized.title
+	if !crossExtension {
+		key += "\x00" + strings.ToLower(filepath.Ext(name))
+	}
+	return key, true
 }
 
 // buildMediaGroups splits media candidates into exact normalized-title buckets

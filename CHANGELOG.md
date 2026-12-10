@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Duplicate finder with size-sample, full-hash, full-bytes, and name
   strategies, hard-link alias handling, grouped wasted-space totals, and
   cancellable scans with throttled progress.
+- Editable Settings screen with theme and start-screen choices, scan depth and
+  worker limits, duplicate and media options, temp patterns, trash behaviour,
+  save validation that stays in the UI, defaults reset, and revert. Saving
+  writes the loaded TOML file atomically.
+- TOML filter rules for includes and excludes by glob, extension, size, and
+  age. Case-insensitive matching is always on for Windows and configurable
+  elsewhere; the Duplicates, Temp files, and Statistics screens apply them.
 - Media-title duplicate strategies: `media-name` groups video or audio files
   with the same normalized title across container extensions, and
   `media-name-fuzzy` adds similar-title groups within one media class with a

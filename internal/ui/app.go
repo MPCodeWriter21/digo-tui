@@ -26,6 +26,7 @@ type Options struct {
 	Explorer    screens.ExplorerOptions
 	Temp        screens.TempOptions
 	Stats       screens.StatsOptions
+	Settings    screens.SettingsOptions
 }
 
 // Model is the root Bubble Tea model. It owns the tab catalogue and the
@@ -89,6 +90,8 @@ func New(opts Options) Model {
 			model.screens[descriptor.ID] = screens.NewTemp(tempOptions)
 		case screens.Stats:
 			model.screens[descriptor.ID] = screens.NewStats(statsOptions)
+		case screens.Settings:
+			model.screens[descriptor.ID] = screens.NewSettings(opts.Settings)
 		default:
 			model.screens[descriptor.ID] = screens.NewPlaceholder(descriptor)
 		}

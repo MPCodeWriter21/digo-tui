@@ -86,6 +86,27 @@ func TestFindDuplicatesMediaNameCrossExtension(t *testing.T) {
 	}
 }
 
+func TestFindDuplicatesMediaNameSameExtensionOnly(t *testing.T) {
+	root := t.TempDir()
+	mkvA := filepath.Join(root, "The.Movie.2020.1080p.mkv")
+	mkvB := filepath.Join(root, "The.Movie.2020.720p.mkv")
+	mp4 := filepath.Join(root, "The.Movie.2020.mp4")
+	for _, path := range []string{mkvA, mkvB, mp4} {
+		writeTestFile(t, path, "content")
+	}
+
+	result := runDuplicates(t, root, DuplicateOptions{
+		Strategy:                  DuplicateByMediaName,
+		MediaRequireSameExtension: true,
+	})
+	if !hasGroup(result.Groups, baseNames(mkvA, mkvB)...) {
+		t.Fatalf("same-extension group missing: %v", groupPaths(result.Groups))
+	}
+	if hasGroup(result.Groups, baseNames(mkvA, mp4)...) {
+		t.Fatalf("cross-extension group present: %v", groupPaths(result.Groups))
+	}
+}
+
 func TestFindDuplicatesMediaNameSeparatesClasses(t *testing.T) {
 	root := t.TempDir()
 	video := filepath.Join(root, "Track.01.mp4")

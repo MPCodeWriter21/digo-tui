@@ -70,25 +70,31 @@ func Run(opts Options) error {
 	if err != nil {
 		return fmt.Errorf("invalid duplicate strategy: %w", err)
 	}
+	if duplicateStrategy == analyzer.DuplicateByMediaName && cfg.Duplicates.MediaFuzzy {
+		duplicateStrategy = analyzer.DuplicateByMediaNameFuzzy
+	}
+	filterSet, err := cfg.Filters.Build()
+	if err != nil {
+		return fmt.Errorf("invalid filters: %w", err)
+	}
 
 	savedConfig := cfg
-	saveMinSize := func(minSize int64) error {
-		next := savedConfig
-		next.Duplicates.MinSize = minSize
+	saveConfig := func(next config.Config) error {
 		if err := config.Save(location.WritePath, next); err != nil {
 			return err
 		}
 		savedConfig = next
 		return nil
 	}
+	saveMinSize := func(minSize int64) error {
+		next := savedConfig
+		next.Duplicates.MinSize = minSize
+		return saveConfig(next)
+	}
 	saveShowHidden := func(showHidden bool) error {
 		next := savedConfig
 		next.UI.ShowHidden = showHidden
-		if err := config.Save(location.WritePath, next); err != nil {
-			return err
-		}
-		savedConfig = next
-		return nil
+		return saveConfig(next)
 	}
 
 	model := ui.New(ui.Options{
@@ -108,6 +114,7 @@ func Run(opts Options) error {
 			Root:               startPath,
 			MaxDepth:           cfg.Analysis.MaxDepth,
 			Workers:            cfg.Analysis.Workers,
+			Filters:            filterSet,
 			UseBuiltinPatterns: cfg.Temp.UseBuiltinPatterns,
 			Patterns:           cfg.Temp.Patterns,
 			NerdFonts:          cfg.UI.NerdFonts,
@@ -116,19 +123,29 @@ func Run(opts Options) error {
 			Root:     startPath,
 			MaxDepth: cfg.Analysis.MaxDepth,
 			Workers:  cfg.Analysis.Workers,
+			Filters:  filterSet,
 			Tree:     true,
 		},
 		Duplicates: screens.DuplicateOptions{
-			Root:           startPath,
-			Strategy:       duplicateStrategy,
-			SampleSize:     cfg.Duplicates.SampleBytes,
-			MinSize:        cfg.Duplicates.MinSize,
-			MaxDepth:       cfg.Analysis.MaxDepth,
-			Workers:        cfg.Analysis.Workers,
-			NerdFonts:      cfg.UI.NerdFonts,
-			FuzzyThreshold: cfg.Duplicates.FuzzyThreshold,
-			MediaTokens:    cfg.Duplicates.MediaTokens,
-			SaveMinSize:    saveMinSize,
+			Root:                      startPath,
+			Strategy:                  duplicateStrategy,
+			SampleSize:                cfg.Duplicates.SampleBytes,
+			MinSize:                   cfg.Duplicates.MinSize,
+			MaxDepth:                  cfg.Analysis.MaxDepth,
+			Workers:                   cfg.Analysis.Workers,
+			NerdFonts:                 cfg.UI.NerdFonts,
+			FuzzyThreshold:            cfg.Duplicates.FuzzyThreshold,
+			MediaTokens:               cfg.Duplicates.MediaTokens,
+			MediaRequireSameExtension: !cfg.Duplicates.CrossExtension,
+			Filters:                   filterSet,
+			SaveMinSize:               saveMinSize,
+		},
+		Settings: screens.SettingsOptions{
+			Config:       cfg,
+			Path:         location.WritePath,
+			Save:         saveConfig,
+			Themes:       theme.Names(),
+			StartScreens: screenIDs(),
 		},
 	})
 
@@ -137,4 +154,13 @@ func Run(opts Options) error {
 		return fmt.Errorf("run TUI: %w", err)
 	}
 	return nil
+}
+
+func screenIDs() []string {
+	ids := screens.All()
+	names := make([]string, 0, len(ids))
+	for _, descriptor := range ids {
+		names = append(names, string(descriptor.ID))
+	}
+	return names
 }

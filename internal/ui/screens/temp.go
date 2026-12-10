@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
+	"github.com/MPCodeWriter21/digo-tui/internal/filters"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
 	"github.com/MPCodeWriter21/digo-tui/internal/reveal"
 	"github.com/MPCodeWriter21/digo-tui/internal/special"
@@ -25,6 +26,7 @@ type TempOptions struct {
 	Root               string
 	MaxDepth           int
 	Workers            int
+	Filters            filters.Set
 	UseBuiltinPatterns bool
 	Patterns           []string
 	NerdFonts          bool
@@ -318,6 +320,7 @@ func (t TempFinder) startScan() tea.Cmd {
 			Root:               options.Root,
 			MaxDepth:           options.MaxDepth,
 			Workers:            options.Workers,
+			Filters:            options.Filters,
 			UseBuiltinPatterns: options.UseBuiltinPatterns,
 			Patterns:           options.Patterns,
 			Progress: func(progress analyzer.TempProgress) {

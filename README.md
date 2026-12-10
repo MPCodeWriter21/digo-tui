@@ -42,8 +42,13 @@ and even function as a file explorer.
   files before they are scanned.
 - **Temp/useless file finder** — built-in and custom patterns, empty files
   and directories, broken symlinks.
-- **File-type statistics** — percentage breakdowns by count and size.
-- **Filters** — include/exclude rules applied before *and* after analysis.
+- **File-type statistics** — percentage breakdowns by count and size, with
+  whole-tree and current-directory scopes.
+- **Filters** — include/exclude rules by glob, extension, size, and age,
+  applied before *and* after analysis.
+- **Settings screen** — edit theme, start screen, scan depth and workers,
+  duplicate and media options, temp patterns, filters, and trash behaviour.
+  Saves validate first and write to the loaded TOML file.
 - **Batch rename and move** — regex or simple rename transforms, ordered move
   rules with destination templates, previews, dry runs, collision policies,
   and undo.
@@ -112,6 +117,13 @@ start_screen = "explorer"
 strategy = "size-samples"
 sample_bytes = 4096
 min_size = 4096
+fuzzy_threshold = 0.85
+
+[filters]
+case_insensitive = false
+
+[[filters.excludes]]
+extensions = ["tmp"]
 ```
 
 ## Roadmap
@@ -126,7 +138,7 @@ min_size = 4096
 - [x] Special-directory recognition (git, venvs, editor and browser profiles)
 - [x] Nerd font icons with a config toggle
 - [x] File-type percentages
-- [ ] Config file (TOML) + settings screen
+- [x] Config file (TOML) + settings screen
 - [ ] Batch rename and move with pattern rules
 - [ ] Deep file info panel
 - [ ] Full hardware inventory screen

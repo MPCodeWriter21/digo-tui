@@ -130,6 +130,9 @@ Rules that apply to every strategy:
   similar) and audio (`flac`, `mp3`, `m4a`, and similar) containers. Files in
   the same media class with the same normalized title form an exact group
   regardless of extension. Video and audio never group together.
+  `duplicates.cross_extension = false` requires the same extension.
+  `duplicates.media_fuzzy = true` runs the fuzzy strategy when the configured
+  strategy is `media-name`.
 - A cancelled scan returns the partial result and the context error.
 - Files that cannot be read are reported in `Result.Errors` and skipped.
 - `DuplicateProgress` phases are `scanning`, `preparing`, `comparing`, and

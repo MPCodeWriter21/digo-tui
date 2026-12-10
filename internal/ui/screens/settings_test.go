@@ -1,0 +1,160 @@
+package screens
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/MPCodeWriter21/digo-tui/internal/config"
+)
+
+func settingsScreen(t *testing.T) (SettingsScreen, *[]config.Config) {
+	t.Helper()
+	saved := make([]config.Config, 0, 1)
+	screen := NewSettings(SettingsOptions{
+		Config:       config.Defaults(),
+		Path:         "config.toml",
+		Save:         func(cfg config.Config) error { saved = append(saved, cfg); return nil },
+		Themes:       []string{"digo-dark", "digo-light"},
+		StartScreens: []string{"explorer", "duplicates", "stats"},
+	})
+	typed, ok := screen.(SettingsScreen)
+	if !ok {
+		t.Fatalf("NewSettings returned %T", screen)
+	}
+	return typed, &saved
+}
+
+func pressKey(t *testing.T, screen SettingsScreen, key tea.KeyMsg) SettingsScreen {
+	t.Helper()
+	next, _ := screen.Update(key)
+	typed, ok := next.(SettingsScreen)
+	if !ok {
+		t.Fatalf("Update returned %T", next)
+	}
+	return typed
+}
+
+func runeKey(value rune) tea.KeyMsg {
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{value}}
+}
+
+func TestSettingsCyclesThemeAndStartScreen(t *testing.T) {
+	screen, _ := settingsScreen(t)
+	screen = pressKey(t, screen, runeKey('j'))
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyRight})
+	if got := screen.state.form.StartScreen; got != "duplicates" {
+		t.Fatalf("start screen = %q, want duplicates", got)
+	}
+
+	screen = pressKey(t, screen, runeKey('k'))
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyRight})
+	if got := screen.state.form.Theme; got != "digo-light" {
+		t.Fatalf("theme = %q, want digo-light", got)
+	}
+}
+
+func TestSettingsTogglesAndEditsValues(t *testing.T) {
+	screen, _ := settingsScreen(t)
+	screen = pressKey(t, screen, runeKey('j'))
+	screen = pressKey(t, screen, runeKey('j'))
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeySpace})
+	if !screen.state.form.UI.ShowHidden {
+		t.Fatal("show hidden did not toggle")
+	}
+
+	// Jump to the minimum-size row and type an exact value.
+	for screen.state.cursor < len(settingFields)-1 && settingFields[screen.state.cursor].Key != "duplicates.min_size" {
+		screen = pressKey(t, screen, runeKey('j'))
+	}
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	if !screen.state.editing {
+		t.Fatal("enter did not start editing")
+	}
+	screen.state.input = "2MiB"
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	if got := screen.state.form.Duplicates.MinSize; got != 2<<20 {
+		t.Fatalf("minimum size = %d, want %d", got, 2<<20)
+	}
+	if screen.state.err != nil {
+		t.Fatalf("unexpected error: %v", screen.state.err)
+	}
+}
+
+func TestSettingsRejectsInvalidValueWithoutSaving(t *testing.T) {
+	screen, saved := settingsScreen(t)
+	for settingFields[screen.state.cursor].Key != "duplicates.fuzzy_threshold" {
+		screen = pressKey(t, screen, runeKey('j'))
+	}
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	screen.state.input = "2"
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	if screen.state.err == nil {
+		t.Fatal("out-of-range threshold was accepted")
+	}
+	screen = pressKey(t, screen, runeKey('s'))
+	if len(*saved) != 0 {
+		t.Fatalf("saved %d times, want 0", len(*saved))
+	}
+	if !strings.Contains(screen.View(testStyles(), 90, 24), "between 0 and 1") {
+		t.Fatal("view does not show the validation error")
+	}
+}
+
+func TestSettingsSaveAndRevert(t *testing.T) {
+	screen, saved := settingsScreen(t)
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyRight})
+	next, command := screen.Update(runeKey('s'))
+	screen = next.(SettingsScreen)
+	if command == nil {
+		t.Fatal("save returned no command")
+	}
+	if message := command(); message.(SettingsSaved).Config.Theme != "digo-light" {
+		t.Fatalf("saved config = %+v", message)
+	}
+	if len(*saved) != 1 {
+		t.Fatalf("saved %d times, want 1", len(*saved))
+	}
+
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyRight})
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEsc})
+	if got := screen.state.form.Theme; got != "digo-light" {
+		t.Fatalf("revert left theme %q, want digo-light", got)
+	}
+
+	screen = pressKey(t, screen, runeKey('r'))
+	if got := screen.state.form.Theme; got != config.Defaults().Theme {
+		t.Fatalf("defaults theme = %q", got)
+	}
+}
+
+func TestSettingsReportsSaveFailure(t *testing.T) {
+	screen := NewSettings(SettingsOptions{
+		Config: config.Defaults(),
+		Path:   "config.toml",
+		Save:   func(config.Config) error { return errors.New("disk full") },
+	}).(SettingsScreen)
+	screen = pressKey(t, screen, runeKey('s'))
+	if screen.state.err == nil || !strings.Contains(screen.state.err.Error(), "disk full") {
+		t.Fatalf("save error = %v", screen.state.err)
+	}
+}
+
+func TestSettingsEditTextStartsFromCurrentValue(t *testing.T) {
+	screen, _ := settingsScreen(t)
+	for settingFields[screen.state.cursor].Key != "temp.patterns" {
+		screen = pressKey(t, screen, runeKey('j'))
+	}
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	if !screen.state.editing {
+		t.Fatal("list field did not enter edit mode")
+	}
+	screen.state.input = "*.bak, **/cache.tmp"
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	want := []string{"*.bak", "**/cache.tmp"}
+	if strings.Join(screen.state.form.Temp.Patterns, "|") != strings.Join(want, "|") {
+		t.Fatalf("temp patterns = %v, want %v", screen.state.form.Temp.Patterns, want)
+	}
+}
