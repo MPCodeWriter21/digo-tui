@@ -997,7 +997,9 @@ func (s *explorerState) renderEntry(styles theme.Styles, width, index int) strin
 	}
 	fixed := 4 + iconWidth
 	if showSize {
-		fixed += sizeWidth
+		// One separator cell keeps the size clear of the kind tag that
+		// follows the name.
+		fixed += sizeWidth + 1
 	}
 	if showType {
 		fixed += 7
@@ -1033,7 +1035,7 @@ func (s *explorerState) renderEntry(styles theme.Styles, width, index int) strin
 		builder.WriteString(muted.Render(tag))
 	}
 	if showSize {
-		builder.WriteString(muted.Render(padLeft(s.sizeLabel(entry), sizeWidth)))
+		builder.WriteString(muted.Render(" " + padLeft(s.sizeLabel(entry), sizeWidth)))
 	}
 	if showType {
 		builder.WriteString(muted.Render(" " + padRight(explorer.TypeLabel(entry), 6)))

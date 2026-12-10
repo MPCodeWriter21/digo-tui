@@ -610,3 +610,26 @@ func TestExplorerWatchSkipsRefreshWhileDeleting(t *testing.T) {
 		t.Fatalf("listing changed during deletion:\n%s", view)
 	}
 }
+
+func TestExplorerKindTagSeparatedFromSize(t *testing.T) {
+	root := t.TempDir()
+	project := filepath.Join(root, "uta")
+	writeExplorerFile(t, filepath.Join(project, "package.json"), `{"name":"uta"}`)
+	writeSizedFile(t, filepath.Join(project, "payload.bin"), 3*1024*1024)
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	view := screen.View(testStyles(), 100, 20)
+	for _, line := range strings.Split(ansi.Strip(view), "\n") {
+		if !strings.Contains(line, "uta/") {
+			continue
+		}
+		if strings.Contains(line, "node3") || strings.Contains(line, "node.") {
+			t.Fatalf("kind tag touches the size: %q", line)
+		}
+		if !strings.Contains(line, "node ") {
+			t.Fatalf("kind tag is missing from the row: %q", line)
+		}
+		return
+	}
+	t.Fatalf("project row missing:\n%s", ansi.Strip(view))
+}

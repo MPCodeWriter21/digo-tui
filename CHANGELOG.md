@@ -100,6 +100,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   treating every directory as zero.
 - Directory-size progress no longer replaces the entry count in the Explorer
   status line.
+- The Explorer keeps a separator between the directory kind tag and the size
+  column, so labels such as `node` no longer touch the byte count.
 - Deleting a directory no longer reports `0 B`. The confirmation uses the
   computed directory size and the final status says `empty` when the removed
   tree had no bytes.
