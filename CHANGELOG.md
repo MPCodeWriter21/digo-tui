@@ -46,4 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file counts, processed bytes, a spinner, and progress bars. The static
   scanning notice no longer replaces live status.
 
+### Fixed
+
+- Number keys and other printable keys now reach an open input dialog instead
+  of switching tabs.
+
 [Unreleased]: https://github.com/MPCodeWriter21/digo-tui/compare/master...HEAD

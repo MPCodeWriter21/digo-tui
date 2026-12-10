@@ -148,6 +148,23 @@ func TestMinSizeDialogRejectsInvalidInput(t *testing.T) {
 	}
 }
 
+func TestCapturesTextInput(t *testing.T) {
+	screen := NewDuplicates(DuplicateOptions{Root: "/tmp/project", MinSize: 4096})
+	if screen.(DuplicateFinder).CapturesTextInput() {
+		t.Fatal("idle screen captured text input")
+	}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
+	if !screen.(DuplicateFinder).CapturesTextInput() {
+		t.Fatal("minimum-size dialog did not capture text input")
+	}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if screen.(DuplicateFinder).CapturesTextInput() {
+		t.Fatal("closed dialog still captured text input")
+	}
+}
+
 func TestDuplicatesIdleView(t *testing.T) {
 	screen := NewDuplicates(DuplicateOptions{Root: "/tmp/project", Strategy: analyzer.DuplicateBySizeSamples})
 	view := screen.View(testStyles(), 70, 14)

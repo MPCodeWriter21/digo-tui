@@ -72,6 +72,41 @@ func TestTabCyclingWraps(t *testing.T) {
 	}
 }
 
+func TestDigitsReachActiveInputDialog(t *testing.T) {
+	model := New(Options{
+		StartPath:   "/tmp/project",
+		Version:     "digo test",
+		Styles:      theme.NewStyles(theme.Default()),
+		StartScreen: screens.Duplicates,
+		Duplicates: screens.DuplicateOptions{
+			Root:    "/tmp/project",
+			MinSize: 4096,
+		},
+	})
+	updated, _ := model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	model = updated.(Model)
+
+	updated, _ = model.Update(runeMessage('m'))
+	model = updated.(Model)
+	updated, _ = model.Update(runeMessage('1'))
+	model = updated.(Model)
+
+	if got := model.activeID(); got != screens.Duplicates {
+		t.Fatalf("digit switched tabs while the input was open: active = %q", got)
+	}
+	if view := model.View(); !strings.Contains(view, "40961_") {
+		t.Fatalf("digit was not typed into the dialog:\n%s", view)
+	}
+
+	updated, _ = model.Update(keyMessage(tea.KeyEsc))
+	model = updated.(Model)
+	updated, _ = model.Update(runeMessage('1'))
+	model = updated.(Model)
+	if got := model.activeID(); got != screens.Explorer {
+		t.Fatalf("digit did not switch tabs after the dialog closed: active = %q", got)
+	}
+}
+
 func TestNumberKeysJump(t *testing.T) {
 	model := testModel()
 

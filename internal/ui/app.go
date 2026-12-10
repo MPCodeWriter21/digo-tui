@@ -97,9 +97,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateAll(msg)
 	}
 
-	switch key.String() {
-	case "ctrl+c":
+	if key.String() == "ctrl+c" {
 		return m, tea.Quit
+	}
+	if !m.showHelp {
+		if capturer, ok := m.current().(screens.InputCapturer); ok && capturer.CapturesTextInput() {
+			return m.updateActive(msg)
+		}
+	}
+
+	switch key.String() {
 	case "q":
 		if m.showHelp {
 			m.showHelp = false
