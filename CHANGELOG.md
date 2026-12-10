@@ -36,4 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Makefile targets and GitHub Actions CI for formatting, vetting, tests, and
   cross-platform builds.
 
+### Changed
+
+- Duplicate scans now report preparation and comparison progress with processed
+  file counts, processed bytes, a spinner, and progress bars. The static
+  scanning notice no longer replaces live status.
+
 [Unreleased]: https://github.com/MPCodeWriter21/digo-tui/compare/master...HEAD
