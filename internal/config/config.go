@@ -1,0 +1,314 @@
+// Package config loads, validates, and saves Digo's TOML configuration.
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/pelletier/go-toml/v2"
+
+	"github.com/MPCodeWriter21/digo-tui/internal/platform"
+)
+
+const (
+	// ProjectFileName is the per-project configuration file looked up first.
+	ProjectFileName = ".digo.toml"
+	// AppDirName is the directory under the OS user-config directory.
+	AppDirName = "digo"
+	// UserFileName is the file name inside AppDirName.
+	UserFileName = "config.toml"
+
+	defaultTheme       = "digo-dark"
+	defaultStartScreen = "explorer"
+	defaultSampleBytes = 4 * 1024
+)
+
+// Strategy selects how duplicate files are matched.
+type Strategy string
+
+const (
+	// StrategySizeSamples groups by size and compares first/last byte samples.
+	StrategySizeSamples Strategy = "size-samples"
+	// StrategyFullHash compares full SHA-256 hashes.
+	StrategyFullHash Strategy = "full-hash"
+	// StrategyFullBytes compares complete file contents.
+	StrategyFullBytes Strategy = "full-bytes"
+	// StrategyName matches file names only.
+	StrategyName Strategy = "name"
+)
+
+// Valid reports whether s is a known duplicate strategy.
+func (s Strategy) Valid() bool {
+	switch s {
+	case StrategySizeSamples, StrategyFullHash, StrategyFullBytes, StrategyName:
+		return true
+	default:
+		return false
+	}
+}
+
+// Config is the root TOML document.
+type Config struct {
+	Theme       string          `toml:"theme"`
+	StartScreen string          `toml:"start_screen"`
+	UI          UIConfig        `toml:"ui"`
+	Analysis    AnalysisConfig  `toml:"analysis"`
+	Duplicates  DuplicateConfig `toml:"duplicates"`
+	Temp        TempConfig      `toml:"temp"`
+	Delete      DeleteConfig    `toml:"delete"`
+}
+
+// UIConfig holds presentation settings.
+type UIConfig struct {
+	ShowHidden bool `toml:"show_hidden"`
+}
+
+// AnalysisConfig holds scanner defaults.
+type AnalysisConfig struct {
+	// MaxDepth limits directory recursion. Zero means unlimited.
+	MaxDepth int `toml:"max_depth"`
+	// Workers sets the scan concurrency. Zero means one per CPU.
+	Workers int `toml:"workers"`
+}
+
+// DuplicateConfig holds duplicate-finder defaults.
+type DuplicateConfig struct {
+	Strategy    Strategy `toml:"strategy"`
+	SampleBytes int64    `toml:"sample_bytes"`
+	MinSize     int64    `toml:"min_size"`
+}
+
+// TempConfig holds temp-file finder defaults.
+type TempConfig struct {
+	UseBuiltinPatterns bool `toml:"use_builtin_patterns"`
+}
+
+// DeleteConfig holds deletion defaults.
+type DeleteConfig struct {
+	UseTrash bool `toml:"use_trash"`
+}
+
+// Defaults returns the built-in configuration.
+func Defaults() Config {
+	return Config{
+		Theme:       defaultTheme,
+		StartScreen: defaultStartScreen,
+		UI: UIConfig{
+			ShowHidden: false,
+		},
+		Analysis: AnalysisConfig{
+			MaxDepth: 0,
+			Workers:  0,
+		},
+		Duplicates: DuplicateConfig{
+			Strategy:    StrategySizeSamples,
+			SampleBytes: defaultSampleBytes,
+			MinSize:     1,
+		},
+		Temp: TempConfig{
+			UseBuiltinPatterns: true,
+		},
+		Delete: DeleteConfig{
+			UseTrash: true,
+		},
+	}
+}
+
+// Validate checks values that must be valid before the application starts.
+func (c Config) Validate() error {
+	var problems []error
+
+	if strings.TrimSpace(c.Theme) == "" {
+		problems = append(problems, errors.New("theme must not be empty"))
+	}
+	if strings.TrimSpace(c.StartScreen) == "" {
+		problems = append(problems, errors.New("start_screen must not be empty"))
+	}
+	if c.Analysis.MaxDepth < 0 {
+		problems = append(problems, errors.New("analysis.max_depth must be zero or greater"))
+	}
+	if c.Analysis.Workers < 0 {
+		problems = append(problems, errors.New("analysis.workers must be zero or greater"))
+	}
+	if !c.Duplicates.Strategy.Valid() {
+		problems = append(problems, fmt.Errorf("duplicates.strategy %q is not one of %s, %s, %s, %s",
+			c.Duplicates.Strategy, StrategySizeSamples, StrategyFullHash, StrategyFullBytes, StrategyName))
+	}
+	if c.Duplicates.SampleBytes < 0 {
+		problems = append(problems, errors.New("duplicates.sample_bytes must be zero or greater"))
+	}
+	if c.Duplicates.MinSize < 0 {
+		problems = append(problems, errors.New("duplicates.min_size must be zero or greater"))
+	}
+
+	return errors.Join(problems...)
+}
+
+// Location describes where configuration is read from and written to.
+type Location struct {
+	// ReadPath is empty when no config file exists and defaults apply.
+	ReadPath string
+	// WritePath is where Save writes. It is set even when no file exists.
+	WritePath string
+	// Explicit reports that --config selected the path.
+	Explicit bool
+	// Found reports that the read path exists.
+	Found bool
+}
+
+// Locator resolves configuration paths. UserConfigDir overrides the OS user
+// config directory; an empty value uses the real one.
+type Locator struct {
+	UserConfigDir string
+}
+
+// Resolve finds the configuration file using this precedence:
+// explicit --config path, then .digo.toml in startDir, then the user config
+// directory. startDir should be absolute.
+func (l Locator) Resolve(startDir, explicit string) (Location, error) {
+	if explicit != "" {
+		path, err := platform.ExpandPath(explicit)
+		if err != nil {
+			return Location{}, fmt.Errorf("resolve config path: %w", err)
+		}
+		found, err := regularFileExists(path)
+		if err != nil {
+			return Location{}, err
+		}
+		return Location{
+			ReadPath:  path,
+			WritePath: path,
+			Explicit:  true,
+			Found:     found,
+		}, nil
+	}
+
+	projectPath := filepath.Join(startDir, ProjectFileName)
+	found, err := regularFileExists(projectPath)
+	if err != nil {
+		return Location{}, err
+	}
+	if found {
+		return Location{
+			ReadPath:  projectPath,
+			WritePath: projectPath,
+			Found:     true,
+		}, nil
+	}
+
+	userDir := l.UserConfigDir
+	if userDir == "" {
+		userDir, err = platform.UserConfigDir(AppDirName)
+		if err != nil {
+			return Location{}, fmt.Errorf("resolve user config directory: %w", err)
+		}
+	}
+	userPath := filepath.Join(userDir, UserFileName)
+	found, err = regularFileExists(userPath)
+	if err != nil {
+		return Location{}, err
+	}
+	if found {
+		return Location{
+			ReadPath:  userPath,
+			WritePath: userPath,
+			Found:     true,
+		}, nil
+	}
+
+	return Location{WritePath: userPath}, nil
+}
+
+func regularFileExists(path string) (bool, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("inspect config path %s: %w", path, err)
+	}
+	if info.IsDir() {
+		return false, fmt.Errorf("config path %s is a directory", path)
+	}
+	return true, nil
+}
+
+// Load reads path on top of Defaults. A missing file or an empty path returns
+// the defaults. Unknown TOML keys are rejected to catch typos.
+func Load(path string) (Config, error) {
+	cfg := Defaults()
+	if path == "" {
+		return cfg, nil
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return cfg, nil
+		}
+		return Config{}, fmt.Errorf("read config %s: %w", path, err)
+	}
+
+	decoder := toml.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&cfg); err != nil {
+		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	return cfg, nil
+}
+
+// Save writes cfg to path atomically, creating parent directories as needed.
+func Save(path string, cfg Config) error {
+	if strings.TrimSpace(path) == "" {
+		return errors.New("save config: path must not be empty")
+	}
+
+	data, err := toml.Marshal(cfg)
+	if err != nil {
+		return fmt.Errorf("encode config: %w", err)
+	}
+	if err := writeFileAtomic(path, data, 0o644); err != nil {
+		return fmt.Errorf("write config %s: %w", path, err)
+	}
+	return nil
+}
+
+func writeFileAtomic(path string, data []byte, perm fs.FileMode) (err error) {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+
+	file, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tempPath := file.Name()
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tempPath)
+		}
+	}()
+
+	if _, err = file.Write(data); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err = file.Chmod(perm); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err = file.Sync(); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err = file.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tempPath, path)
+}
