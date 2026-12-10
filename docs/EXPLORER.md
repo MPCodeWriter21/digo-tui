@@ -1,0 +1,66 @@
+# Explorer
+
+The Explorer lists one directory at a time. Listing logic lives in
+`internal/explorer`; the Bubble Tea screen is `internal/ui/screens/explorer.go`.
+
+## Listing
+
+Each row shows:
+
+- A selection marker and the entry name. Directories end with `/`.
+- Size (`-` for directories).
+- Modified time when the terminal is wide enough.
+- A type label: `dir`, `file`, `link`, `link!` for broken links, or the
+  upper-case extension.
+
+Directories stay grouped before files. Within each group, the active sort field
+applies. Ties fall back to a case-insensitive name comparison.
+
+Symlinks are not followed. A symlink is shown as `link`, or `link!` when its
+target is missing.
+
+## Keys
+
+| Key | Action |
+| --- | --- |
+| `j` / `down` | Move down |
+| `k` / `up` | Move up |
+| `g` / `home` | First entry |
+| `G` / `end` | Last entry |
+| `enter` | Enter a directory or open a file |
+| `l` / `right` | Enter the selected directory |
+| `h` / `left` / `backspace` | Go to the parent directory |
+| `space` | Toggle selection |
+| `d` / `delete` | Delete selected entries, or the cursor entry |
+| `.` / `H` | Toggle hidden entries and save `ui.show_hidden` |
+| `s` | Cycle sort: name, size, modified |
+| `S` | Toggle ascending and descending |
+| `r` | Reload the current directory |
+
+## Opening files
+
+`enter` on a file calls the desktop default handler:
+
+- Windows: `cmd /c start "" <path>`
+- macOS: `open <path>`
+- Linux and other Unix: `xdg-open <path>`
+
+The process is started without waiting for it to finish. A missing handler is
+reported in the status line.
+
+## Deletion
+
+`space` marks entries. `d` deletes every marked entry, or the entry under the
+cursor when nothing is marked. Deletion uses the shared confirmation dialog:
+
+- `enter` or `y` moves the entries to the OS trash.
+- `p` switches to permanent deletion, which then requires typing `delete`.
+
+Successful removals disappear from the listing. Per-item failures are reported
+while the rest of the batch continues. See [DELETION.md](DELETION.md).
+
+## Errors
+
+A directory that cannot be read leaves the previous listing and current
+position in place, then reports the error in the status line. This covers
+permission failures and directories that vanished during navigation.

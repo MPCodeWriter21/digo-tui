@@ -1,0 +1,148 @@
+package screens
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
+)
+
+func writeExplorerFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+}
+
+func TestExplorerListingAndNavigation(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "b.txt"), "bee")
+	writeExplorerFile(t, filepath.Join(root, "a.txt"), "a")
+	writeExplorerFile(t, filepath.Join(root, ".hidden"), "hidden")
+	if err := os.Mkdir(filepath.Join(root, "nested"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	writeExplorerFile(t, filepath.Join(root, "nested", "inner.txt"), "inner")
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	view := screen.View(testStyles(), 100, 20)
+	for _, want := range []string{"Explorer", "a.txt", "b.txt", "nested/"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("view missing %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, ".hidden") {
+		t.Fatalf("hidden file was listed:\n%s", view)
+	}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	view = screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, "inner.txt") {
+		t.Fatalf("enter did not descend into the directory:\n%s", view)
+	}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}})
+	view = screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, "nested/") {
+		t.Fatalf("h did not return to the parent:\n%s", view)
+	}
+}
+
+func TestExplorerHiddenToggleSaves(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, ".hidden"), "hidden")
+
+	var saved bool
+	screen := NewExplorer(ExplorerOptions{
+		Root: root,
+		SaveShowHidden: func(show bool) error {
+			saved = show
+			return nil
+		},
+	})
+	if strings.Contains(screen.View(testStyles(), 100, 20), ".hidden") {
+		t.Fatal("hidden file was listed before the toggle")
+	}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'.'}})
+	if !saved {
+		t.Fatal("hidden toggle did not save true")
+	}
+	view := screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, ".hidden") || !strings.Contains(view, "Saved to the config") {
+		t.Fatalf("hidden toggle result missing:\n%s", view)
+	}
+}
+
+func TestExplorerSortDirection(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "small.txt"), "a")
+	writeExplorerFile(t, filepath.Join(root, "large.txt"), strings.Repeat("b", 20))
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	finder := screen.(FileExplorer)
+	if finder.state.sort != explorer.SortSize || finder.state.reverse {
+		t.Fatalf("sort = %q reverse = %v", finder.state.sort, finder.state.reverse)
+	}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'S'}})
+	finder = screen.(FileExplorer)
+	if !finder.state.reverse {
+		t.Fatal("S did not reverse the order")
+	}
+	if finder.state.entries[0].Name != "large.txt" {
+		t.Fatalf("descending size order = %+v", finder.state.entries)
+	}
+}
+
+func TestExplorerDeleteSelectedWithTypedConfirmation(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "delete-me.txt")
+	keeper := filepath.Join(root, "keep-me.txt")
+	writeExplorerFile(t, target, "delete")
+	writeExplorerFile(t, keeper, "keep")
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
+	for _, letter := range "delete" {
+		screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{letter}})
+	}
+	screen, command := screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if command == nil {
+		t.Fatal("confirmed deletion returned no command")
+	}
+	screen, _ = screen.Update(command())
+
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("target still exists: %v", err)
+	}
+	if _, err := os.Stat(keeper); err != nil {
+		t.Fatalf("keeper disappeared: %v", err)
+	}
+	view := screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, "Permanently deleted 1 entry") {
+		t.Fatalf("delete result missing:\n%s", view)
+	}
+}
+
+func TestExplorerDeleteFallsBackToCursor(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "only.txt"), "x")
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	view := screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, "Move 1 file") {
+		t.Fatalf("cursor fallback did not open the delete dialog:\n%s", view)
+	}
+}
