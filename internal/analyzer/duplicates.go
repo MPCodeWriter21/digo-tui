@@ -64,6 +64,8 @@ type DuplicatePhase string
 const (
 	// DuplicateScanning is collecting candidate files.
 	DuplicateScanning DuplicatePhase = "scanning"
+	// DuplicatePreparing removes hard-link aliases and groups candidates.
+	DuplicatePreparing DuplicatePhase = "preparing"
 	// DuplicateComparing is hashing or comparing candidates.
 	DuplicateComparing DuplicatePhase = "comparing"
 	// DuplicateDone is the final snapshot.
@@ -72,14 +74,15 @@ const (
 
 // DuplicateProgress is a throttled snapshot of a duplicate scan.
 type DuplicateProgress struct {
-	Phase       DuplicatePhase
-	Scanned     int64
-	Candidates  int64
-	Processed   int64
-	Groups      int
-	Bytes       int64
-	Errors      int
-	CurrentPath string
+	Phase          DuplicatePhase
+	Scanned        int64
+	Candidates     int64
+	Processed      int64
+	ProcessedBytes int64
+	Groups         int
+	Bytes          int64
+	Errors         int
+	CurrentPath    string
 }
 
 // DuplicateOptions configure a duplicate scan.
@@ -213,22 +216,41 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 		return result, walkErr
 	}
 
-	candidates = uniqueCandidates(candidates)
+	reporter := &duplicateReporter{
+		fn: opts.Progress,
+		progress: DuplicateProgress{
+			Phase:      DuplicatePreparing,
+			Scanned:    result.Files,
+			Candidates: int64(len(candidates)),
+			Errors:     len(result.Errors),
+		},
+	}
+	reporter.force()
+
+	candidates, prepareErr := uniqueCandidates(ctx, candidates, workers, reporter)
 	result.Candidates = int64(len(candidates))
 	for _, candidate := range candidates {
 		result.Bytes += candidate.entry.Size
 	}
-
-	reporter := &duplicateReporter{
-		fn: opts.Progress,
-		progress: DuplicateProgress{
-			Phase:      DuplicateComparing,
-			Scanned:    result.Candidates,
-			Candidates: result.Candidates,
-			Bytes:      result.Bytes,
-			Errors:     len(result.Errors),
-		},
+	if prepareErr != nil {
+		reporter.update(func(progress *DuplicateProgress) {
+			progress.Candidates = result.Candidates
+			progress.Bytes = result.Bytes
+			progress.Errors = len(result.Errors)
+		})
+		reporter.force()
+		return result, prepareErr
 	}
+
+	reporter.update(func(progress *DuplicateProgress) {
+		progress.Phase = DuplicateComparing
+		progress.Candidates = result.Candidates
+		progress.Processed = 0
+		progress.ProcessedBytes = 0
+		progress.Bytes = result.Bytes
+		progress.Errors = len(result.Errors)
+	})
+	reporter.force()
 
 	var (
 		buckets   map[string][]int
@@ -263,25 +285,66 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 }
 
 // uniqueCandidates removes hard-link aliases and sorts by relative path so the
-// surviving path is deterministic.
-func uniqueCandidates(candidates []duplicateCandidate) []duplicateCandidate {
+// surviving path is deterministic. File identity is only queried inside size
+// buckets with more than one file, which avoids opening unique-sized files on
+// Windows.
+func uniqueCandidates(
+	ctx context.Context,
+	candidates []duplicateCandidate,
+	workers int,
+	reporter *duplicateReporter,
+) ([]duplicateCandidate, error) {
 	sort.Slice(candidates, func(i, j int) bool {
 		return candidates[i].entry.RelPath < candidates[j].entry.RelPath
 	})
 
-	seen := make(map[string]struct{}, len(candidates))
-	unique := candidates[:0]
-	for _, candidate := range candidates {
-		key, ok := fileIdentity(candidate.entry.Path, candidate.entry.fileInfo)
-		if ok {
-			if _, duplicate := seen[key]; duplicate {
-				continue
-			}
-			seen[key] = struct{}{}
-		}
-		unique = append(unique, candidate)
+	bySize := make(map[int64][]int)
+	for index, candidate := range candidates {
+		size := candidate.entry.Size
+		bySize[size] = append(bySize[size], index)
 	}
-	return unique
+	buckets := make([][]int, 0, len(bySize))
+	for _, indices := range bySize {
+		buckets = append(buckets, indices)
+	}
+
+	keep := make([]bool, len(candidates))
+	parallelFor(ctx, workers, len(buckets), func(bucketIndex int) {
+		indices := buckets[bucketIndex]
+		if len(indices) == 1 {
+			keep[indices[0]] = true
+			reporter.processed(candidates[indices[0]].entry.Path, candidates[indices[0]].entry.Size)
+			return
+		}
+
+		seen := make(map[string]struct{}, len(indices))
+		for _, index := range indices {
+			if ctx.Err() != nil {
+				return
+			}
+			entry := candidates[index].entry
+			duplicate := false
+			if key, ok := fileIdentity(entry.Path, entry.fileInfo); ok {
+				if _, exists := seen[key]; exists {
+					duplicate = true
+				} else {
+					seen[key] = struct{}{}
+				}
+			}
+			if !duplicate {
+				keep[index] = true
+			}
+			reporter.processed(entry.Path, entry.Size)
+		}
+	})
+
+	unique := make([]duplicateCandidate, 0, len(candidates))
+	for index, kept := range keep {
+		if kept {
+			unique = append(unique, candidates[index])
+		}
+	}
+	return unique, ctx.Err()
 }
 
 func bucketByName(candidates []duplicateCandidate) map[string][]int {
@@ -322,7 +385,7 @@ func bucketByDigest(
 		} else {
 			digests[index] = digest
 		}
-		reporter.processed(entry.Path)
+		reporter.processed(entry.Path, entry.Size)
 	})
 
 	buckets := make(map[string][]int)
@@ -424,7 +487,7 @@ func bucketByBytes(
 			if !placed {
 				classes = append(classes, []int{index})
 			}
-			reporter.processed(candidates[index].entry.Path)
+			reporter.processed(candidates[index].entry.Path, candidates[index].entry.Size)
 		}
 
 		mu.Lock()
@@ -567,7 +630,7 @@ func (r *duplicateReporter) update(change func(*DuplicateProgress)) {
 	change(&r.progress)
 }
 
-func (r *duplicateReporter) processed(path string) {
+func (r *duplicateReporter) processed(path string, size int64) {
 	if r == nil || r.fn == nil {
 		return
 	}
@@ -575,6 +638,7 @@ func (r *duplicateReporter) processed(path string) {
 	defer r.mu.Unlock()
 
 	r.progress.Processed++
+	r.progress.ProcessedBytes += size
 	r.progress.CurrentPath = path
 	if r.progress.Processed-r.lastCount < progressEveryEntries &&
 		time.Since(r.lastEmit) < progressEveryPeriod {
