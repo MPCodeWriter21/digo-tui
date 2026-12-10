@@ -1,6 +1,9 @@
 package theme
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestDefaultIsRegistered(t *testing.T) {
 	got := Default()
@@ -55,5 +58,14 @@ func TestNewStylesUsesPalette(t *testing.T) {
 	styles := NewStyles(Dark)
 	if styles.Palette.Name != Dark.Name {
 		t.Fatalf("palette = %q, want %q", styles.Palette.Name, Dark.Name)
+	}
+}
+
+// The popup covers the screen with its own lines, so it must not paint a
+// background that differs from the rest of the UI.
+func TestPopupDoesNotSetBackground(t *testing.T) {
+	styles := NewStyles(Dark)
+	if rendered := styles.Popup.Render("x"); strings.Contains(rendered, "48;") {
+		t.Fatalf("popup sets a background: %q", rendered)
 	}
 }

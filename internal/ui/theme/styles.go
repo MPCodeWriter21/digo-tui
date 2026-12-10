@@ -60,7 +60,6 @@ func NewStyles(palette Palette) Styles {
 		Popup: lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(palette.Accent).
-			Background(palette.Background).
 			Padding(0, 2),
 	}
 }

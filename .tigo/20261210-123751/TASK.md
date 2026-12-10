@@ -1,6 +1,6 @@
 # Fix Explorer row alignment and help popup background
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 72
 - TAGS: ui, bug, alignment
 

@@ -3,10 +3,14 @@ package screens
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
@@ -276,5 +280,89 @@ func TestExplorerSelectAllClearAndCopy(t *testing.T) {
 	finder = screen.(FileExplorer)
 	if len(finder.state.selected) != 0 {
 		t.Fatalf("selection was not cleared: %v", finder.state.selected)
+	}
+}
+
+func writeSizedFile(t *testing.T, path string, size int64) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if err := file.Truncate(size); err != nil {
+		_ = file.Close()
+		t.Fatalf("truncate: %v", err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+}
+
+func TestExplorerRowAlignment(t *testing.T) {
+	root := t.TempDir()
+	files := []struct {
+		name string
+		size int64
+	}{
+		{"empty.txt", 0},
+		{"tiny.bin", 1023},
+		{"one-kib.bin", 1024},
+		{"twelve-mib.bin", 12 * 1024 * 1024},
+		{"unicode-文件-名前.go", 4},
+		{"emoji-📄-file.txt", 4},
+		{"a-very-long-file-name-that-keeps-going-and-going-until-the-name-column-has-to-truncate-it.tar.gz", 7},
+	}
+	modified := time.Date(2026, 11, 9, 9, 45, 0, 0, time.Local)
+	for _, file := range files {
+		path := filepath.Join(root, file.name)
+		writeSizedFile(t, path, file.size)
+		if err := os.Chtimes(path, modified, modified); err != nil {
+			t.Fatalf("chtimes: %v", err)
+		}
+	}
+	for _, name := range []string{"a-directory-with-a-fairly-long-name", "nested"} {
+		path := filepath.Join(root, name)
+		if err := os.Mkdir(path, 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		if err := os.Chtimes(path, modified, modified); err != nil {
+			t.Fatalf("chtimes dir: %v", err)
+		}
+	}
+
+	timeSuffix := regexp.MustCompile(`\d{4}-\d{2}-\d{2} \d{2}:\d{2}$`)
+	for _, nerdFonts := range []bool{false, true} {
+		for _, width := range []int{66, 80, 100} {
+			screen := NewExplorer(ExplorerOptions{Root: root, NerdFonts: nerdFonts})
+			view := screen.View(testStyles(), width, 24)
+			dateColumn := -1
+			datedRows := 0
+			for _, line := range strings.Split(view, "\n") {
+				if got := lipgloss.Width(line); got > width {
+					t.Fatalf("nerd=%v width=%d line is %d cells: %q", nerdFonts, width, got, ansi.Strip(line))
+				}
+				plain := ansi.Strip(line)
+				index := strings.Index(plain, "2026-11-09")
+				if index < 0 {
+					continue
+				}
+				column := lipgloss.Width(plain[:index])
+				datedRows++
+				if !timeSuffix.MatchString(plain) {
+					t.Fatalf("nerd=%v width=%d timestamp is cut: %q", nerdFonts, width, plain)
+				}
+				if dateColumn < 0 {
+					dateColumn = column
+				} else if column != dateColumn {
+					t.Fatalf("nerd=%v width=%d date column %d, want %d: %q", nerdFonts, width, column, dateColumn, plain)
+				}
+			}
+			if datedRows != len(files)+2 {
+				t.Fatalf("nerd=%v width=%d dated rows = %d, want %d", nerdFonts, width, datedRows, len(files)+2)
+			}
+		}
 	}
 }

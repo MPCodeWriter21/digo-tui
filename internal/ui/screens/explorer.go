@@ -10,6 +10,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
@@ -708,7 +709,13 @@ func (s *explorerState) renderEntry(styles theme.Styles, width, index int) strin
 	showType := width >= 48
 	showTime := width >= 66
 	sizeWidth := 9
-	fixed := 4
+	icon := ""
+	iconWidth := 0
+	if s.options.NerdFonts {
+		icon = icons.For(entry.Name, entry.IsDir, entry.Kind) + " "
+		iconWidth = lipgloss.Width(icon)
+	}
+	fixed := 4 + iconWidth
 	if showSize {
 		fixed += sizeWidth
 	}
@@ -731,22 +738,22 @@ func (s *explorerState) renderEntry(styles theme.Styles, width, index int) strin
 	if entry.Kind != special.None {
 		tag = " " + entry.Kind.Label()
 	}
-	tagWidth := len([]rune(tag))
+	tagWidth := lipgloss.Width(tag)
 
 	builder := strings.Builder{}
 	builder.WriteString(prefix)
 	builder.WriteString(marker)
-	if s.options.NerdFonts {
-		builder.WriteString(body.Render(icons.For(entry.Name, entry.IsDir, entry.Kind) + " "))
+	if icon != "" {
+		builder.WriteString(body.Render(icon))
 	}
-	displayName := truncatePlain(name, maxInt(4, nameWidth-tagWidth))
-	padding := maxInt(0, nameWidth-tagWidth-len([]rune(displayName)))
+	displayName := truncateWidth(name, maxInt(1, nameWidth-tagWidth))
+	padding := maxInt(0, nameWidth-tagWidth-lipgloss.Width(displayName))
 	builder.WriteString(nameStyle.Render(displayName + strings.Repeat(" ", padding)))
 	if tag != "" {
 		builder.WriteString(muted.Render(tag))
 	}
 	if showSize {
-		builder.WriteString(muted.Render(padLeft(sizeLabel(entry), sizeWidth)))
+		builder.WriteString(muted.Render(padLeft(s.sizeLabel(entry), sizeWidth)))
 	}
 	if showType {
 		builder.WriteString(muted.Render(" " + padRight(explorer.TypeLabel(entry), 6)))
@@ -755,6 +762,30 @@ func (s *explorerState) renderEntry(styles theme.Styles, width, index int) strin
 		builder.WriteString(muted.Render(" " + entry.ModTime.Format("2006-01-02 15:04")))
 	}
 	return builder.String()
+}
+
+// sizeLabel returns the row size. Directories have no cheap size, so they show
+// a dash.
+func (s *explorerState) sizeLabel(entry explorer.Entry) string {
+	if entry.IsDir {
+		return "-"
+	}
+	return humanBytes(entry.Size)
+}
+
+// truncateWidth cuts text to width display cells and marks the cut with an
+// ellipsis. Rune counts are not enough for wide characters.
+func truncateWidth(text string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	if lipgloss.Width(text) <= width {
+		return text
+	}
+	if width == 1 {
+		return "…"
+	}
+	return ansi.Truncate(text, width, "…")
 }
 
 func (s *explorerState) ensureVisible(listHeight int) {
@@ -785,13 +816,6 @@ func (s *explorerState) footerText() string {
 		hints += fmt.Sprintf("  selected: %d", len(s.selected))
 	}
 	return hints
-}
-
-func sizeLabel(entry explorer.Entry) string {
-	if entry.IsDir {
-		return "-"
-	}
-	return humanBytes(entry.Size)
 }
 
 func onOff(value bool) string {

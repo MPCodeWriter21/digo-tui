@@ -86,5 +86,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Number keys and other printable keys now reach an open input dialog instead
   of switching tabs.
+- Explorer rows keep the full modified time when nerd fonts are enabled, and
+  the size, type, and time columns stay aligned for long names, wide
+  characters, and sizes from bytes to gibibytes.
+- The help popup no longer paints a different background behind shortcut
+  descriptions.
 
 [Unreleased]: https://github.com/MPCodeWriter21/digo-tui/compare/master...HEAD
