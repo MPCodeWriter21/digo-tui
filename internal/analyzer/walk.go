@@ -265,6 +265,9 @@ func (w *walker) processDir(ctx context.Context, task dirTask, queue *dirQueue, 
 			LinkTarget: linkTarget,
 			LinkBroken: linkBroken,
 		}
+		if w.options.TrackFileIdentity {
+			entry.fileInfo = effective
+		}
 
 		target := filters.Target{
 			Path:    entry.Path,
