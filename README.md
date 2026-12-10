@@ -31,9 +31,10 @@ and even function as a file explorer.
 ## Features (v1)
 
 - **File explorer** — browse, sort, and inspect the filesystem inside your
-  terminal, measure directory sizes, refresh automatically when the directory
-  changes, copy paths, reveal entries in the OS file manager, and launch
-  duplicate or temp-file analyses on any directory.
+  terminal, measure directory sizes, filter and search names or contents,
+  refresh automatically when the directory changes, jump to paths, copy paths,
+  reveal entries in the OS file manager, and launch duplicate or temp-file
+  analyses on any directory.
 - **Duplicate finder** — configurable strategies: size + first/last-KB
   samples (default), full hash, full-bytes comparison, exact-name matching,
   and media-title matching (normalized, optional fuzzy) for the same video or

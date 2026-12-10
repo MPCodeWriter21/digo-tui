@@ -14,6 +14,7 @@ import (
 
 	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
+	"github.com/MPCodeWriter21/digo-tui/internal/search"
 	"github.com/MPCodeWriter21/digo-tui/internal/special"
 )
 
@@ -632,4 +633,137 @@ func TestExplorerKindTagSeparatedFromSize(t *testing.T) {
 		return
 	}
 	t.Fatalf("project row missing:\n%s", ansi.Strip(view))
+}
+
+func typePrompt(t *testing.T, screen Screen, text string) Screen {
+	t.Helper()
+	for _, char := range text {
+		if char == ' ' {
+			screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeySpace})
+			continue
+		}
+		screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{char}})
+	}
+	return screen
+}
+
+func TestExplorerFilterCurrentView(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "alpha.txt"), "a")
+	writeExplorerFile(t, filepath.Join(root, "beta.log"), "b")
+	writeExplorerFile(t, filepath.Join(root, "gamma.txt"), "c")
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	screen = typePrompt(t, screen, "txt")
+
+	view := screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, "alpha.txt") || strings.Contains(view, "beta.log") {
+		t.Fatalf("live filter did not apply:\n%s", view)
+	}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	finder := screen.(FileExplorer)
+	if finder.state.filter != "txt" || len(finder.state.entries) != 2 || len(finder.state.allEntries) != 3 {
+		t.Fatalf("filter state = %q entries=%d all=%d", finder.state.filter, len(finder.state.entries), len(finder.state.allEntries))
+	}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	view = screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, "beta.log") {
+		t.Fatalf("esc did not clear the filter:\n%s", view)
+	}
+}
+
+func TestExplorerRecursiveNameSearch(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "nested", "find-me.txt")
+	writeExplorerFile(t, target, "x")
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'f'}})
+	screen = typePrompt(t, screen, "find-me")
+	screen, command := screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if command == nil {
+		t.Fatal("search returned no command")
+	}
+	screen = runCommands(t, screen, command)
+
+	view := screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, "find-me.txt") || !strings.Contains(view, "1 matches") {
+		t.Fatalf("search results missing:\n%s", view)
+	}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	finder := screen.(FileExplorer)
+	if !samePath(finder.state.cwd, filepath.Join(root, "nested")) {
+		t.Fatalf("did not jump to the match directory: %s", finder.state.cwd)
+	}
+	entry, ok := finder.state.current()
+	if !ok || entry.Name != "find-me.txt" {
+		t.Fatalf("match was not focused: %+v", entry)
+	}
+}
+
+func TestExplorerRecursiveContentSearch(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "notes.md"), "first\nA secret is here\n")
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	screen = typePrompt(t, screen, "secret")
+	screen, command := screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if command == nil {
+		t.Fatal("content search returned no command")
+	}
+	screen = runCommands(t, screen, command)
+
+	view := screen.View(testStyles(), 110, 20)
+	if !strings.Contains(view, "notes.md:2") || !strings.Contains(view, "secret") {
+		t.Fatalf("content match missing:\n%s", view)
+	}
+}
+
+func TestExplorerSearchEscapeClosesResults(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "find-me.txt"), "x")
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'f'}})
+	screen = typePrompt(t, screen, "find-me")
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+	staleRun := screen.(FileExplorer).state.search.run
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	screen, _ = screen.Update(searchResultEvent{owner: Explorer, run: staleRun, query: "find-me", matches: []search.Match{{Path: filepath.Join(root, "find-me.txt")}}})
+	if screen.(FileExplorer).state.search.active || len(screen.(FileExplorer).state.search.results) != 0 {
+		t.Fatal("closed search accepted a stale result")
+	}
+}
+
+func TestExplorerJumpToPath(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "nested", "inner.txt"), "x")
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'J'}})
+	relative := filepath.Join("nested", "inner.txt")
+	screen = typePrompt(t, screen, relative)
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+	finder := screen.(FileExplorer)
+	if !samePath(finder.state.cwd, filepath.Join(root, "nested")) {
+		t.Fatalf("jump cwd = %s", finder.state.cwd)
+	}
+	entry, ok := finder.state.current()
+	if !ok || entry.Name != "inner.txt" {
+		t.Fatalf("jump did not focus the file: %+v", entry)
+	}
+}
+
+func TestResolveJumpPathRejectsMissing(t *testing.T) {
+	base := t.TempDir()
+	if _, _, err := resolveJumpPath(base, filepath.Join("missing", "path")); err == nil {
+		t.Fatal("missing path was accepted")
+	}
 }

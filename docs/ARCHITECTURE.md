@@ -32,6 +32,7 @@ not read configuration files, and the config package does not import the UI.
 | `internal/clipboard` | Platform clipboard backends with fallback and clear errors. |
 | `internal/dirsize` | Context-aware recursive directory size walker. |
 | `internal/watcher` | Debounced single-directory filesystem watcher built on fsnotify. |
+| `internal/search` | Recursive name and content search below a root. |
 | `internal/reveal` | Reveal a path in the desktop file manager. |
 | `internal/filters` | Include/exclude rules by glob, extension, size, and age. |
 | `internal/trash` | OS trash backends, permanent deletion, and cross-volume moves. |

@@ -34,13 +34,15 @@ type ExplorerOptions struct {
 type explorerState struct {
 	options ExplorerOptions
 
-	cwd      string
-	entries  []explorer.Entry
-	cursor   int
-	offset   int
-	selected map[string]struct{}
-	sort     explorer.SortField
-	reverse  bool
+	cwd        string
+	allEntries []explorer.Entry
+	entries    []explorer.Entry
+	filter     string
+	cursor     int
+	offset     int
+	selected   map[string]struct{}
+	sort       explorer.SortField
+	reverse    bool
 
 	showHidden bool
 	status     string
@@ -60,6 +62,8 @@ type explorerState struct {
 
 	analysisMenu   bool
 	analysisCursor int
+
+	search searchState
 }
 
 // dirSize is one background directory-size result.
@@ -144,6 +148,9 @@ func (e FileExplorer) Bindings() []HelpBinding {
 		{Keys: "h / left", Description: "go to parent"},
 		{Keys: "j / k", Description: "move down / up"},
 		{Keys: "g / G", Description: "first / last"},
+		{Keys: "/", Description: "filter by name"},
+		{Keys: "f / c", Description: "find names / contents"},
+		{Keys: "J", Description: "jump to path"},
 		{Keys: "space", Description: "select entry"},
 		{Keys: "z", Description: "dir sizes"},
 		{Keys: "y / Y", Description: "copy path(s)"},
@@ -157,9 +164,12 @@ func (e FileExplorer) Bindings() []HelpBinding {
 	}
 }
 
-// CapturesTextInput reports whether the delete dialog is open.
+// CapturesTextInput reports whether a dialog or prompt is reading raw text.
 func (e FileExplorer) CapturesTextInput() bool {
-	return e.state != nil && e.state.dialog != nil
+	if e.state == nil {
+		return false
+	}
+	return e.state.dialog != nil || e.state.search.prompt != promptNone
 }
 
 // Update implements Screen.
@@ -194,6 +204,12 @@ func (e FileExplorer) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		}
 		return e, nil
 	}
+	if event, ok := msg.(searchResultEvent); ok {
+		if event.owner == Explorer && event.run == e.state.search.run {
+			e.state.applySearchResults(event)
+		}
+		return e, nil
+	}
 
 	key, ok := msg.(tea.KeyMsg)
 	if !ok {
@@ -217,6 +233,12 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 			return e.confirmDelete()
 		}
 		return e, nil
+	}
+	if state.search.prompt != promptNone {
+		return e.handlePromptKey(key)
+	}
+	if state.search.active {
+		return e.handleSearchKey(key)
 	}
 	if state.analysisMenu {
 		return e.handleAnalysisKey(key)
@@ -251,6 +273,12 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	case "A":
 		state.selectAll()
 	case "esc":
+		if state.filter != "" {
+			state.filter = ""
+			state.applyFilterKeepFocus()
+			state.status = "Filter cleared."
+			return e, nil
+		}
 		state.clearSelection()
 	case "y":
 		return e.copyFocused()
@@ -261,6 +289,14 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	case "a":
 		state.analysisMenu = true
 		state.analysisCursor = 0
+	case "/":
+		return e.startPrompt(promptFilter)
+	case "f":
+		return e.startPrompt(promptSearchName)
+	case "c":
+		return e.startPrompt(promptSearchContent)
+	case "J":
+		return e.startPrompt(promptJump)
 	case "z":
 		state.showSizes = !state.showSizes
 		if !state.showSizes {
@@ -408,6 +444,7 @@ func (s *explorerState) load(dir string) error {
 		return err
 	}
 	s.cwd = dir
+	s.allEntries = entries
 	s.entries = entries
 	s.cursor = 0
 	s.offset = 0
@@ -561,9 +598,10 @@ func (s *explorerState) reloadFromDisk() tea.Cmd {
 	return s.requestSizes()
 }
 
-// hasEntry reports whether path is part of the current listing.
+// hasEntry reports whether path is part of the current listing, including
+// entries hidden by the filter.
 func (s *explorerState) hasEntry(path string) bool {
-	for _, entry := range s.entries {
+	for _, entry := range s.allEntries {
 		if samePath(entry.Path, path) {
 			return true
 		}
@@ -624,7 +662,44 @@ func (s *explorerState) applyDirSize(event dirSizeEvent) {
 }
 
 func (s *explorerState) sortEntries() {
-	explorer.SortBy(s.entries, s.sort, s.reverse, s.effectiveSize)
+	explorer.SortBy(s.allEntries, s.sort, s.reverse, s.effectiveSize)
+	s.applyFilter()
+}
+
+// applyFilter rebuilds the visible listing from allEntries using the current
+// name filter.
+func (s *explorerState) applyFilter() {
+	if s.filter == "" {
+		s.entries = s.allEntries
+	} else {
+		query := strings.ToLower(s.filter)
+		filtered := make([]explorer.Entry, 0, len(s.allEntries))
+		for _, entry := range s.allEntries {
+			if strings.Contains(strings.ToLower(entry.Name), query) {
+				filtered = append(filtered, entry)
+			}
+		}
+		s.entries = filtered
+	}
+	if s.cursor >= len(s.entries) {
+		s.cursor = maxInt(0, len(s.entries)-1)
+	}
+	if s.cursor < 0 {
+		s.cursor = 0
+	}
+}
+
+// applyFilterKeepFocus rebuilds the filtered listing and keeps the cursor on
+// the same entry when the filter still shows it.
+func (s *explorerState) applyFilterKeepFocus() {
+	focus := ""
+	if entry, ok := s.current(); ok {
+		focus = entry.Path
+	}
+	s.applyFilter()
+	if focus != "" {
+		s.focusEntry(focus)
+	}
 }
 
 // sortEntriesKeepFocus reorders the listing and keeps the cursor on the same
@@ -703,7 +778,7 @@ func (s *explorerState) focusedPath() (string, bool) {
 
 func (s *explorerState) selectedPaths() []string {
 	paths := make([]string, 0, len(s.selected))
-	for _, entry := range s.entries {
+	for _, entry := range s.allEntries {
 		if _, ok := s.selected[entry.Path]; ok {
 			paths = append(paths, entry.Path)
 		}
@@ -744,7 +819,7 @@ func (s *explorerState) applyCopy(event copyDoneEvent) {
 func (s *explorerState) deleteTargets() []deleteTarget {
 	if len(s.selected) > 0 {
 		targets := make([]deleteTarget, 0, len(s.selected))
-		for _, entry := range s.entries {
+		for _, entry := range s.allEntries {
 			if _, ok := s.selected[entry.Path]; !ok {
 				continue
 			}
@@ -812,14 +887,15 @@ func (s *explorerState) finishDelete(event deleteDoneEvent) {
 			sizeUnknown = true
 		}
 	}
-	kept := s.entries[:0]
-	for _, entry := range s.entries {
+	kept := s.allEntries[:0]
+	for _, entry := range s.allEntries {
 		if _, ok := removed[entry.Path]; ok {
 			continue
 		}
 		kept = append(kept, entry)
 	}
-	s.entries = kept
+	s.allEntries = kept
+	s.applyFilter()
 	if s.cursor >= len(s.entries) {
 		s.cursor = maxInt(0, len(s.entries)-1)
 	}
@@ -854,10 +930,17 @@ func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 	width = clampWidth(width)
 	state := e.state
 
+	header := fmt.Sprintf("Path: %s  Sort: %s %s  Hidden: %s",
+		state.cwd, state.sort.Label(), state.directionLabel(), onOff(state.showHidden))
+	if state.search.active {
+		header = fmt.Sprintf("Search: %q (%s)  Root: %s",
+			state.search.query, state.search.mode.Label(), state.search.root)
+	} else if state.filter != "" {
+		header += fmt.Sprintf("  Filter: %q", state.filter)
+	}
 	lines := []string{
 		styles.Title.Render("Explorer"),
-		styles.Muted.Render(truncatePlain(fmt.Sprintf("Path: %s  Sort: %s %s  Hidden: %s",
-			state.cwd, state.sort.Label(), state.directionLabel(), onOff(state.showHidden)), width)),
+		styles.Muted.Render(truncatePlain(header, width)),
 	}
 	statusStyle := styles.Body
 	if state.err != nil {
@@ -869,10 +952,14 @@ func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 	if listHeight < 1 {
 		listHeight = 1
 	}
-	if len(state.entries) == 0 {
+	if state.search.active {
+		lines = append(lines, e.renderSearchResults(styles, width, listHeight)...)
+	} else if len(state.entries) == 0 {
 		message := "Empty directory."
 		if state.err != nil {
 			message = "The directory could not be loaded."
+		} else if state.filter != "" {
+			message = "No entries match the filter."
 		}
 		lines = append(lines, styles.Muted.Render(message))
 	} else {
@@ -887,6 +974,8 @@ func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 	view := strings.Join(lines, "\n")
 	if state.dialog != nil {
 		view = overlay.Center(view, state.dialog.view(styles, width, height), width, height)
+	} else if state.search.prompt != promptNone {
+		view = overlay.Center(view, e.renderPrompt(styles, width), width, height)
 	} else if state.analysisMenu {
 		view = overlay.Center(view, e.renderAnalysisMenu(styles, width), width, height)
 	}
@@ -1103,7 +1192,10 @@ func (s *explorerState) footerText() string {
 	if s.deleting {
 		return "Deletion in progress..."
 	}
-	hints := "j/k move  enter open  space select  a analyze  y copy  o reveal  z sizes  d delete"
+	if s.search.active {
+		return fmt.Sprintf("j/k move  enter open  esc close  %d results", len(s.search.results))
+	}
+	hints := "j/k move  enter open  / filter  f find  c content  J jump  space select  a analyze  y copy  o reveal  z sizes  d delete"
 	if len(s.selected) > 0 {
 		hints += fmt.Sprintf("  selected: %d", len(s.selected))
 	}

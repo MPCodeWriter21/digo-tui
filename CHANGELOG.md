@@ -64,6 +64,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Explorer watches its current directory and refreshes the listing when
   files are created, renamed, modified, or removed, keeping the cursor,
   selection, scroll position, and cached sizes.
+- Explorer search: `/` filters the current listing by name, `f` searches names
+  recursively, and `c` searches names and file contents. Results support
+  keyboard navigation and jump to the matched entry.
+- `J` jumps to a typed or pasted full or relative path.
 - Trash package: freedesktop.org trash on Linux, Finder trash on macOS, and the
   Recycle Bin on Windows, with a verified copy fallback across filesystems.
 - Deletion from the Duplicates screen: trash by default, permanent deletion

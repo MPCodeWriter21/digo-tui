@@ -42,6 +42,10 @@ roles and marker rules are documented in [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
 | `y` / `Y` | Copy the focused path / selected paths |
 | `A` / `esc` | Select all / clear the selection |
 | `o` | Reveal the focused entry in the file manager |
+| `/` | Filter the current listing by name |
+| `f` | Search names recursively below the current directory |
+| `c` | Search names and file contents recursively |
+| `J` | Jump to a full or relative path |
 | `z` | Show or hide directory sizes |
 | `a` | Open the analysis menu |
 | `d` / `delete` | Delete selected entries, or the cursor entry |
@@ -49,6 +53,24 @@ roles and marker rules are documented in [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
 | `s` | Cycle sort: name, size, modified |
 | `S` | Toggle ascending and descending |
 | `r` | Reload the current directory |
+
+## Filtering and searching
+
+`/` opens a live name filter over the current directory. The listing narrows on
+every keystroke; `enter` keeps the filter and `esc` clears it. The header shows
+the active filter, and `esc` while the listing is filtered clears it before it
+clears the selection.
+
+`f` searches every name below the current directory. `c` also looks inside
+regular files, case-insensitively, and reports the first matching line with a
+snippet. Both searches run in the background; `esc` closes the results and
+cancels a running search. `j` / `k` move through the matches and `enter` jumps
+to the entry: a directory opens, a file opens its parent with the file focused.
+Hidden directories, `node_modules`, symlinked directories, binary files, and
+files above 2 MiB are skipped, and results stop at 500 matches.
+
+`J` opens a path prompt. Full paths, paths relative to the current directory,
+and `~` paths are accepted, so pasting a path jumps straight to it.
 
 ## Directory sizes
 

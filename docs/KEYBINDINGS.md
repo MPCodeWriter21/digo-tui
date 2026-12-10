@@ -26,6 +26,9 @@ shortcuts. Press `?` or `esc` to close it.
 | `Y` | Copy the selected paths, one per line; falls back to the focused path |
 | `A` / `esc` | Select all / clear the selection |
 | `o` | Reveal the focused entry in the file manager |
+| `/` | Filter the current listing by name |
+| `f` / `c` | Search names / names and contents recursively |
+| `J` | Jump to a full or relative path |
 | `z` | Show or hide directory sizes |
 | `a` | Open the analysis menu |
 | `d` / `delete` | Delete selected entries |
