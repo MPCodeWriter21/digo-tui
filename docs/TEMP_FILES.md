@@ -71,6 +71,10 @@ is on a file. See [KEYBINDINGS.md](KEYBINDINGS.md).
 | `j` / `k` | Move |
 | `g` / `G` | First or last row |
 | `space` | Select an item or a whole category |
+| `y` / `Y` | Copy the focused path / selected paths |
+| `A` / `esc` | Select all / clear the selection |
+| `J` / `K` | Next / previous category |
+| `o` | Reveal the focused item in the file manager |
 | `d` / `delete` | Delete selected items |
 
 With `ui.nerd_fonts` enabled, rows also show file or folder glyphs. A

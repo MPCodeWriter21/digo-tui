@@ -1,6 +1,6 @@
 # Add listing selection and reveal shortcuts
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 60
 - TAGS: ui, ux, explorer
 

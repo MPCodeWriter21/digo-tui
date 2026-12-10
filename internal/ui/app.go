@@ -323,12 +323,12 @@ func (m Model) renderContent(height int) string {
 	width := maxInt(1, m.width-2)
 	content := m.current().View(m.styles, width, height)
 	if m.showHelp {
-		content = overlay.Center(content, m.renderHelp(width), width, height)
+		content = overlay.Center(content, m.renderHelp(width, height), width, height)
 	}
 	return fitLines(content, height)
 }
 
-func (m Model) renderHelp(width int) string {
+func (m Model) renderHelp(width, height int) string {
 	descriptor, _ := screens.Lookup(m.activeID())
 	boxWidth := width - 6
 	if boxWidth > 74 {
@@ -358,8 +358,8 @@ func (m Model) renderHelp(width int) string {
 	if len(bindings) == 0 {
 		lines = append(lines, "  "+m.styles.Muted.Render("No screen-specific shortcuts yet."))
 	} else {
-		keyWidth := 16
-		descWidth := 16
+		keyWidth := 15
+		descWidth := 15
 		if textWidth >= 2*(keyWidth+descWidth+3) {
 			lines = append(lines, m.helpGrid(bindings, keyWidth, descWidth)...)
 		} else {
@@ -374,7 +374,29 @@ func (m Model) renderHelp(width int) string {
 		"",
 		m.styles.Muted.Render(truncateRight("? or esc closes this help.", textWidth)),
 	)
+	lines = compactHelp(lines, height-2)
 	return m.styles.Popup.Width(boxWidth).Render(strings.Join(lines, "\n"))
+}
+
+// compactHelp removes blank lines and trims trailing rows when the popup would
+// not fit the content area.
+func compactHelp(lines []string, maxLines int) []string {
+	if maxLines < 1 {
+		maxLines = 1
+	}
+	if len(lines) <= maxLines {
+		return lines
+	}
+	compact := make([]string, 0, len(lines))
+	for _, line := range lines {
+		if line != "" {
+			compact = append(compact, line)
+		}
+	}
+	if len(compact) > maxLines {
+		compact = compact[:maxLines]
+	}
+	return compact
 }
 
 // helpGrid lays bindings out in two columns, filling the left column first.

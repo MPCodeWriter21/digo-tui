@@ -13,6 +13,7 @@ import (
 
 	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
+	"github.com/MPCodeWriter21/digo-tui/internal/reveal"
 	"github.com/MPCodeWriter21/digo-tui/internal/special"
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/overlay"
@@ -100,6 +101,9 @@ func (e FileExplorer) Bindings() []HelpBinding {
 		{Keys: "j / k", Description: "move down / up"},
 		{Keys: "g / G", Description: "first / last"},
 		{Keys: "space", Description: "select entry"},
+		{Keys: "y / Y", Description: "copy path(s)"},
+		{Keys: "A / esc", Description: "all / clear"},
+		{Keys: "o", Description: "reveal"},
 		{Keys: "a", Description: "analyze"},
 		{Keys: "d / delete", Description: "delete selected"},
 		{Keys: ". / H", Description: "toggle hidden"},
@@ -118,6 +122,12 @@ func (e FileExplorer) Update(msg tea.Msg) (Screen, tea.Cmd) {
 	if event, ok := msg.(deleteDoneEvent); ok {
 		if event.owner == Explorer {
 			e.state.finishDelete(event)
+		}
+		return e, nil
+	}
+	if event, ok := msg.(copyDoneEvent); ok {
+		if event.owner == Explorer {
+			e.state.applyCopy(event)
 		}
 		return e, nil
 	}
@@ -176,6 +186,16 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		}
 	case " ":
 		state.toggleSelection()
+	case "A":
+		state.selectAll()
+	case "esc":
+		state.clearSelection()
+	case "y":
+		return e.copyFocused()
+	case "Y":
+		return e.copySelected()
+	case "o":
+		return e.revealFocused()
 	case "a":
 		state.analysisMenu = true
 		state.analysisCursor = 0
@@ -215,6 +235,41 @@ func (e FileExplorer) activate() (Screen, tea.Cmd) {
 	}
 	state.err = nil
 	state.status = "Opened " + entry.Name + "."
+	return e, nil
+}
+
+func (e FileExplorer) copyFocused() (Screen, tea.Cmd) {
+	path, ok := e.state.focusedPath()
+	if !ok {
+		e.state.status = "Nothing to copy."
+		return e, nil
+	}
+	e.state.status = "Copying path..."
+	return e, copyPathsCommand(Explorer, []string{path})
+}
+
+func (e FileExplorer) copySelected() (Screen, tea.Cmd) {
+	paths := e.state.selectedPaths()
+	if len(paths) == 0 {
+		return e.copyFocused()
+	}
+	e.state.status = fmt.Sprintf("Copying %d paths...", len(paths))
+	return e, copyPathsCommand(Explorer, paths)
+}
+
+func (e FileExplorer) revealFocused() (Screen, tea.Cmd) {
+	path, ok := e.state.focusedPath()
+	if !ok {
+		e.state.status = "Nothing to reveal."
+		return e, nil
+	}
+	if err := reveal.Show(path); err != nil {
+		e.state.err = err
+		e.state.status = "Could not open the file manager: " + err.Error()
+		return e, nil
+	}
+	e.state.err = nil
+	e.state.status = "Revealed " + path + " in the file manager."
 	return e, nil
 }
 
@@ -363,6 +418,56 @@ func (s *explorerState) toggleSelection() {
 		return
 	}
 	s.selected[entry.Path] = struct{}{}
+}
+
+func (s *explorerState) focusedPath() (string, bool) {
+	if entry, ok := s.current(); ok {
+		return entry.Path, true
+	}
+	if s.cwd != "" {
+		return s.cwd, true
+	}
+	return "", false
+}
+
+func (s *explorerState) selectedPaths() []string {
+	paths := make([]string, 0, len(s.selected))
+	for _, entry := range s.entries {
+		if _, ok := s.selected[entry.Path]; ok {
+			paths = append(paths, entry.Path)
+		}
+	}
+	return paths
+}
+
+func (s *explorerState) selectAll() {
+	if len(s.entries) == 0 {
+		s.status = "Nothing to select."
+		return
+	}
+	for _, entry := range s.entries {
+		s.selected[entry.Path] = struct{}{}
+	}
+	s.status = fmt.Sprintf("Selected %d entries.", len(s.entries))
+}
+
+func (s *explorerState) clearSelection() {
+	if len(s.selected) == 0 {
+		s.status = "No selection to clear."
+		return
+	}
+	count := len(s.selected)
+	s.selected = make(map[string]struct{})
+	s.status = fmt.Sprintf("Cleared %d selected entries.", count)
+}
+
+func (s *explorerState) applyCopy(event copyDoneEvent) {
+	s.status = copyStatus(event)
+	if event.err != nil {
+		s.err = event.err
+		return
+	}
+	s.err = nil
 }
 
 func (s *explorerState) deleteTargets() ([]string, int64) {
@@ -675,7 +780,7 @@ func (s *explorerState) footerText() string {
 	if s.deleting {
 		return "Deletion in progress..."
 	}
-	hints := "enter open  h parent  j/k move  space select  a analyze  d delete  . hidden  s sort  r reload"
+	hints := "j/k move  enter open  space select  a analyze  y copy  o reveal  d delete"
 	if len(s.selected) > 0 {
 		hints += fmt.Sprintf("  selected: %d", len(s.selected))
 	}

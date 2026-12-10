@@ -22,6 +22,10 @@ shortcuts. Press `?` or `esc` to close it.
 | `j` / `k` | Move down / up |
 | `g` / `G` | First / last entry |
 | `space` | Select the focused entry |
+| `y` | Copy the focused path |
+| `Y` | Copy the selected paths, one per line; falls back to the focused path |
+| `A` / `esc` | Select all / clear the selection |
+| `o` | Reveal the focused entry in the file manager |
 | `a` | Open the analysis menu |
 | `d` / `delete` | Delete selected entries |
 | `.` / `H` | Toggle hidden entries |
@@ -43,6 +47,10 @@ entry switches to that tab and starts the scan immediately.
 | `j` / `k` | Move down / up |
 | `g` / `G` | First / last row |
 | `space` | Select a file or group |
+| `y` / `Y` | Copy the focused path or the selected paths |
+| `A` / `esc` | Select all / clear the selection |
+| `J` / `K` | Next / previous group |
+| `o` | Reveal the focused file in the file manager |
 | `d` / `delete` | Delete selected files |
 
 ## Temp files
@@ -54,7 +62,32 @@ entry switches to that tab and starts the scan immediately.
 | `j` / `k` | Move down / up |
 | `g` / `G` | First / last row |
 | `space` | Select an item or category |
+| `y` / `Y` | Copy the focused path or the selected paths |
+| `A` / `esc` | Select all / clear the selection |
+| `J` / `K` | Next / previous category |
+| `o` | Reveal the focused item in the file manager |
 | `d` / `delete` | Delete selected items |
+
+## Copying paths
+
+`y` copies the path under the cursor. On a group or category header it copies
+every path in that group or category. `Y` copies every selected path, one per
+line, and falls back to the focused path when nothing is selected.
+
+The clipboard uses the platform command-line tool:
+
+- Windows: PowerShell `Set-Clipboard`, with `clip.exe` as a fallback.
+- macOS: `pbcopy`.
+- Linux and other Unix: `wl-copy`, `xclip`, or `xsel`.
+
+If no backend is available, the status line says so and suggests the Linux
+packages.
+
+## Revealing files
+
+`o` reveals the focused entry in the desktop file manager: Explorer selects the
+entry on Windows, `open -R` on macOS, and `xdg-open` opens the parent directory
+on Linux.
 
 ## Statistics and Settings
 

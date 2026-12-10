@@ -38,12 +38,25 @@ roles and marker rules are documented in [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
 | `l` / `right` | Enter the selected directory |
 | `h` / `left` / `backspace` | Go to the parent directory; the cursor lands on the directory you left |
 | `space` | Toggle selection |
+| `y` / `Y` | Copy the focused path / selected paths |
+| `A` / `esc` | Select all / clear the selection |
+| `o` | Reveal the focused entry in the file manager |
 | `a` | Open the analysis menu |
 | `d` / `delete` | Delete selected entries, or the cursor entry |
 | `.` / `H` | Toggle hidden entries and save `ui.show_hidden` |
 | `s` | Cycle sort: name, size, modified |
 | `S` | Toggle ascending and descending |
 | `r` | Reload the current directory |
+
+## Copying and revealing
+
+`y` copies the focused path. `Y` copies every selected path, one per line, and
+falls back to the focused path when nothing is selected. On an empty directory
+`y` copies the current directory path. Copying happens in the background and
+the status line reports the path or the number of copied paths.
+
+`o` reveals the focused entry in the OS file manager. See
+[KEYBINDINGS.md](KEYBINDINGS.md) for the platform details.
 
 ## Starting an analysis
 

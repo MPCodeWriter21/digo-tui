@@ -13,6 +13,7 @@ import (
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
+	"github.com/MPCodeWriter21/digo-tui/internal/reveal"
 	"github.com/MPCodeWriter21/digo-tui/internal/special"
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
@@ -95,6 +96,10 @@ func (t TempFinder) Bindings() []HelpBinding {
 		{Keys: "j / k", Description: "move down / up"},
 		{Keys: "g / G", Description: "first / last"},
 		{Keys: "space", Description: "select item"},
+		{Keys: "y / Y", Description: "copy path(s)"},
+		{Keys: "A / esc", Description: "all / clear"},
+		{Keys: "J / K", Description: "next / prev"},
+		{Keys: "o", Description: "reveal"},
 		{Keys: "d / delete", Description: "delete selected"},
 	}
 }
@@ -113,6 +118,12 @@ func (t TempFinder) CapturesTextInput() bool {
 
 // Update implements Screen.
 func (t TempFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
+	if event, ok := msg.(copyDoneEvent); ok {
+		if event.owner == Temp {
+			t.state.applyCopy(event)
+		}
+		return t, nil
+	}
 	if event, ok := msg.(tempEvent); ok {
 		if event.run != t.state.run {
 			if t.state.running {
@@ -192,9 +203,58 @@ func (t TempFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		}
 	case " ":
 		state.toggleSelection()
+	case "A":
+		state.selectAll()
+	case "esc":
+		state.clearSelection()
+	case "y":
+		return t.copyFocused()
+	case "Y":
+		return t.copySelected()
+	case "o":
+		return t.revealFocused()
+	case "J":
+		state.jumpCategory(1)
+	case "K":
+		state.jumpCategory(-1)
 	case "d", "delete":
 		return t.openDeleteDialog()
 	}
+	return t, nil
+}
+
+func (t TempFinder) copyFocused() (Screen, tea.Cmd) {
+	paths := t.state.focusedPaths()
+	if len(paths) == 0 {
+		t.state.status = "Nothing to copy."
+		return t, nil
+	}
+	t.state.status = "Copying path..."
+	return t, copyPathsCommand(Temp, paths)
+}
+
+func (t TempFinder) copySelected() (Screen, tea.Cmd) {
+	paths := t.state.selectedPaths()
+	if len(paths) == 0 {
+		return t.copyFocused()
+	}
+	t.state.status = fmt.Sprintf("Copying %d paths...", len(paths))
+	return t, copyPathsCommand(Temp, paths)
+}
+
+func (t TempFinder) revealFocused() (Screen, tea.Cmd) {
+	path, ok := t.state.focusedPath()
+	if !ok {
+		t.state.status = "Focus an item to reveal."
+		return t, nil
+	}
+	if err := reveal.Show(path); err != nil {
+		t.state.err = err
+		t.state.status = "Could not open the file manager: " + err.Error()
+		return t, nil
+	}
+	t.state.err = nil
+	t.state.status = "Revealed " + path + " in the file manager."
 	return t, nil
 }
 
@@ -376,6 +436,89 @@ func (t TempFinder) confirmDelete() (Screen, tea.Cmd) {
 		result, err := trash.Delete(context.Background(), paths, mode)
 		return deleteDoneEvent{owner: Temp, result: result, err: err, mode: mode}
 	}
+}
+
+func (s *tempState) focusedPath() (string, bool) {
+	if len(s.rows) == 0 || s.cursor < 0 || s.cursor >= len(s.rows) {
+		return "", false
+	}
+	row := s.rows[s.cursor]
+	if row.item < 0 {
+		return "", false
+	}
+	return s.result.Groups[row.group].Items[row.item].Path, true
+}
+
+func (s *tempState) focusedPaths() []string {
+	if len(s.rows) == 0 || s.cursor < 0 || s.cursor >= len(s.rows) {
+		return nil
+	}
+	row := s.rows[s.cursor]
+	group := s.result.Groups[row.group]
+	if row.item >= 0 {
+		return []string{group.Items[row.item].Path}
+	}
+	paths := make([]string, 0, len(group.Items))
+	for _, item := range group.Items {
+		paths = append(paths, item.Path)
+	}
+	return paths
+}
+
+func (s *tempState) selectedPaths() []string {
+	paths := make([]string, 0, len(s.selected))
+	for _, group := range s.result.Groups {
+		for _, item := range group.Items {
+			if _, ok := s.selected[item.Path]; ok {
+				paths = append(paths, item.Path)
+			}
+		}
+	}
+	return paths
+}
+
+func (s *tempState) selectAll() {
+	total := 0
+	for _, group := range s.result.Groups {
+		for _, item := range group.Items {
+			s.selected[item.Path] = struct{}{}
+			total++
+		}
+	}
+	if total == 0 {
+		s.status = "Nothing to select."
+		return
+	}
+	s.status = fmt.Sprintf("Selected %d items.", total)
+}
+
+func (s *tempState) clearSelection() {
+	if len(s.selected) == 0 {
+		s.status = "No selection to clear."
+		return
+	}
+	count := len(s.selected)
+	s.selected = make(map[string]struct{})
+	s.status = fmt.Sprintf("Cleared %d selected items.", count)
+}
+
+func (s *tempState) applyCopy(event copyDoneEvent) {
+	s.status = copyStatus(event)
+	if event.err != nil {
+		s.err = event.err
+		return
+	}
+	s.err = nil
+}
+
+func (s *tempState) jumpCategory(delta int) {
+	for index := s.cursor + delta; index >= 0 && index < len(s.rows); index += delta {
+		if s.rows[index].item < 0 {
+			s.cursor = index
+			return
+		}
+	}
+	s.status = "No more categories."
 }
 
 func (s *tempState) selectedItems() ([]string, int64) {
@@ -687,7 +830,7 @@ func (s *tempState) footerText() string {
 		return "Deletion is in progress..."
 	}
 	selected, bytes := s.selectionTotals()
-	hints := "enter/s scan  c cancel  j/k move  space select  d delete"
+	hints := "enter/s scan  j/k move  space select  y copy  J/K cat  o reveal  d delete"
 	if len(s.rows) > 0 {
 		hints += fmt.Sprintf("  selected: %d (%s)", selected, humanBytes(bytes))
 	}

@@ -1,6 +1,6 @@
 # Copy listing paths to the system clipboard
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 65
 - TAGS: ui, ux, clipboard
 

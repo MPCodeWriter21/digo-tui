@@ -246,3 +246,35 @@ func TestExplorerAnalysisMenuCancels(t *testing.T) {
 		t.Fatalf("esc did not close the menu: %s", view)
 	}
 }
+
+func TestExplorerSelectAllClearAndCopy(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "a.txt"), "a")
+	writeExplorerFile(t, filepath.Join(root, "b.txt"), "b")
+	if err := os.Mkdir(filepath.Join(root, "nested"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'A'}})
+	finder := screen.(FileExplorer)
+	if len(finder.state.selected) != 3 {
+		t.Fatalf("selected = %d, want 3", len(finder.state.selected))
+	}
+	if paths := finder.state.selectedPaths(); len(paths) != 3 {
+		t.Fatalf("selected paths = %v", paths)
+	}
+
+	if _, command := screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Y'}}); command == nil {
+		t.Fatal("Y returned no copy command")
+	}
+	if _, command := screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}}); command == nil {
+		t.Fatal("y returned no copy command")
+	}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	finder = screen.(FileExplorer)
+	if len(finder.state.selected) != 0 {
+		t.Fatalf("selection was not cleared: %v", finder.state.selected)
+	}
+}

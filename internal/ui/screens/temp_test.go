@@ -135,3 +135,46 @@ func TestTempAnalyzeRestartsRunningScan(t *testing.T) {
 		finder.state.cancel()
 	}
 }
+
+func TestTempSelectAllClearAndCategoryJump(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "draft.tmp"), "temp")
+	writeExplorerFile(t, filepath.Join(root, "empty.txt"), "")
+
+	screen := NewTemp(TempOptions{Root: root, UseBuiltinPatterns: true})
+	screen, command := screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	for steps := 0; steps < 400 && command != nil; steps++ {
+		screen, command = screen.Update(command())
+	}
+	finder := screen.(TempFinder)
+	total := 0
+	for _, group := range finder.state.result.Groups {
+		total += len(group.Items)
+	}
+	if total == 0 {
+		t.Fatal("scan found no items")
+	}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'A'}})
+	finder = screen.(TempFinder)
+	if len(finder.state.selected) != total {
+		t.Fatalf("selected = %d, want %d", len(finder.state.selected), total)
+	}
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	finder = screen.(TempFinder)
+	if len(finder.state.selected) != 0 {
+		t.Fatalf("selection was not cleared: %v", finder.state.selected)
+	}
+
+	finder.state.cursor = 0
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'J'}})
+	finder = screen.(TempFinder)
+	if finder.state.cursor == 0 || finder.state.rows[finder.state.cursor].item >= 0 {
+		t.Fatalf("J did not jump to a category header: cursor %d", finder.state.cursor)
+	}
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'K'}})
+	finder = screen.(TempFinder)
+	if finder.state.cursor != 0 {
+		t.Fatalf("K did not return to the first category: cursor %d", finder.state.cursor)
+	}
+}

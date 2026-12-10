@@ -16,6 +16,7 @@ import (
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
+	"github.com/MPCodeWriter21/digo-tui/internal/reveal"
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
@@ -112,6 +113,10 @@ func (d DuplicateFinder) Bindings() []HelpBinding {
 		{Keys: "j / k", Description: "move down / up"},
 		{Keys: "g / G", Description: "first / last"},
 		{Keys: "space", Description: "select item"},
+		{Keys: "y / Y", Description: "copy path(s)"},
+		{Keys: "A / esc", Description: "all / clear"},
+		{Keys: "J / K", Description: "next / prev"},
+		{Keys: "o", Description: "reveal"},
 		{Keys: "d / delete", Description: "delete selected"},
 	}
 }
@@ -134,6 +139,12 @@ func (d DuplicateFinder) CapturesTextInput() bool {
 
 // Update implements Screen.
 func (d DuplicateFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
+	if event, ok := msg.(copyDoneEvent); ok {
+		if event.owner == Duplicates {
+			d.state.applyCopy(event)
+		}
+		return d, nil
+	}
 	if event, ok := msg.(duplicateEvent); ok {
 		if event.run != d.state.run {
 			if d.state.running {
@@ -215,6 +226,24 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	case " ":
 		state.toggleSelection()
 		return d, nil
+	case "A":
+		state.selectAll()
+		return d, nil
+	case "esc":
+		state.clearSelection()
+		return d, nil
+	case "y":
+		return d.copyFocused()
+	case "Y":
+		return d.copySelected()
+	case "o":
+		return d.revealFocused()
+	case "J":
+		state.jumpGroup(1)
+		return d, nil
+	case "K":
+		state.jumpGroup(-1)
+		return d, nil
 	case "d", "delete":
 		return d.openDeleteDialog()
 	case "m", "min":
@@ -225,6 +254,41 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		state.minDialog = &minSizeDialog{input: strconv.FormatInt(state.options.MinSize, 10)}
 		return d, nil
 	}
+	return d, nil
+}
+
+func (d DuplicateFinder) copyFocused() (Screen, tea.Cmd) {
+	paths := d.state.focusedPaths()
+	if len(paths) == 0 {
+		d.state.status = "Nothing to copy."
+		return d, nil
+	}
+	d.state.status = "Copying path..."
+	return d, copyPathsCommand(Duplicates, paths)
+}
+
+func (d DuplicateFinder) copySelected() (Screen, tea.Cmd) {
+	paths := d.state.selectedPaths()
+	if len(paths) == 0 {
+		return d.copyFocused()
+	}
+	d.state.status = fmt.Sprintf("Copying %d paths...", len(paths))
+	return d, copyPathsCommand(Duplicates, paths)
+}
+
+func (d DuplicateFinder) revealFocused() (Screen, tea.Cmd) {
+	path, ok := d.state.focusedPath()
+	if !ok {
+		d.state.status = "Focus a file to reveal."
+		return d, nil
+	}
+	if err := reveal.Show(path); err != nil {
+		d.state.err = err
+		d.state.status = "Could not open the file manager: " + err.Error()
+		return d, nil
+	}
+	d.state.err = nil
+	d.state.status = "Revealed " + path + " in the file manager."
 	return d, nil
 }
 
@@ -525,6 +589,89 @@ func (s *duplicateState) apply(event duplicateEvent) {
 		s.cursor = maxInt(0, len(s.rows)-1)
 	}
 	s.status = formatDuplicateResult(s.result, s.err)
+}
+
+func (s *duplicateState) focusedPath() (string, bool) {
+	if len(s.rows) == 0 || s.cursor < 0 || s.cursor >= len(s.rows) {
+		return "", false
+	}
+	row := s.rows[s.cursor]
+	if row.file < 0 {
+		return "", false
+	}
+	return s.result.Groups[row.group].Files[row.file].Path, true
+}
+
+func (s *duplicateState) focusedPaths() []string {
+	if len(s.rows) == 0 || s.cursor < 0 || s.cursor >= len(s.rows) {
+		return nil
+	}
+	row := s.rows[s.cursor]
+	group := s.result.Groups[row.group]
+	if row.file >= 0 {
+		return []string{group.Files[row.file].Path}
+	}
+	paths := make([]string, 0, len(group.Files))
+	for _, file := range group.Files {
+		paths = append(paths, file.Path)
+	}
+	return paths
+}
+
+func (s *duplicateState) selectedPaths() []string {
+	paths := make([]string, 0, len(s.selected))
+	for _, group := range s.result.Groups {
+		for _, file := range group.Files {
+			if _, ok := s.selected[file.Path]; ok {
+				paths = append(paths, file.Path)
+			}
+		}
+	}
+	return paths
+}
+
+func (s *duplicateState) selectAll() {
+	total := 0
+	for _, group := range s.result.Groups {
+		for _, file := range group.Files {
+			s.selected[file.Path] = struct{}{}
+			total++
+		}
+	}
+	if total == 0 {
+		s.status = "Nothing to select."
+		return
+	}
+	s.status = fmt.Sprintf("Selected %d files.", total)
+}
+
+func (s *duplicateState) clearSelection() {
+	if len(s.selected) == 0 {
+		s.status = "No selection to clear."
+		return
+	}
+	count := len(s.selected)
+	s.selected = make(map[string]struct{})
+	s.status = fmt.Sprintf("Cleared %d selected files.", count)
+}
+
+func (s *duplicateState) applyCopy(event copyDoneEvent) {
+	s.status = copyStatus(event)
+	if event.err != nil {
+		s.err = event.err
+		return
+	}
+	s.err = nil
+}
+
+func (s *duplicateState) jumpGroup(delta int) {
+	for index := s.cursor + delta; index >= 0 && index < len(s.rows); index += delta {
+		if s.rows[index].file < 0 {
+			s.cursor = index
+			return
+		}
+	}
+	s.status = "No more groups."
 }
 
 func (s *duplicateState) selectedFiles() ([]string, int64) {
@@ -950,7 +1097,7 @@ func (s *duplicateState) footerText() string {
 		return "Deletion in progress..."
 	}
 	selected, bytes := s.selectionTotals()
-	hints := "enter/s scan  c cancel  j/k move  space select  d delete  m min size"
+	hints := "enter/s scan  j/k move  space select  y copy  J/K group  o reveal  d delete"
 	if len(s.rows) > 0 {
 		hints += fmt.Sprintf("  selected: %d (%s)", selected, humanBytes(bytes))
 	}

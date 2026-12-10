@@ -520,3 +520,32 @@ func TestDuplicateAnalyzeRestartsRunningScan(t *testing.T) {
 		finder.state.cancel()
 	}
 }
+
+func TestDuplicateSelectionAndGroupJump(t *testing.T) {
+	finder := NewDuplicates(DuplicateOptions{}).(DuplicateFinder)
+	finder.state.apply(duplicateEvent{result: &analyzer.DuplicateResult{
+		Groups: []analyzer.DuplicateGroup{
+			{Size: 4, Files: []analyzer.DuplicateFile{{Path: "/a", Name: "a"}, {Path: "/b", Name: "b"}}},
+			{Size: 5, Files: []analyzer.DuplicateFile{{Path: "/c", Name: "c"}, {Path: "/d", Name: "d"}}},
+		},
+	}})
+
+	finder.state.selectAll()
+	if len(finder.state.selected) != 4 {
+		t.Fatalf("selected = %d, want 4", len(finder.state.selected))
+	}
+	finder.state.clearSelection()
+	if len(finder.state.selected) != 0 {
+		t.Fatalf("selection was not cleared: %v", finder.state.selected)
+	}
+
+	finder.state.cursor = 1
+	finder.state.jumpGroup(1)
+	if finder.state.cursor != 3 || finder.state.rows[finder.state.cursor].file >= 0 {
+		t.Fatalf("next group cursor = %d", finder.state.cursor)
+	}
+	finder.state.jumpGroup(-1)
+	if finder.state.cursor != 0 {
+		t.Fatalf("previous group cursor = %d", finder.state.cursor)
+	}
+}
