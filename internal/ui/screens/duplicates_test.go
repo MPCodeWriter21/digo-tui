@@ -125,6 +125,94 @@ func TestDuplicatesViewFitsHeight(t *testing.T) {
 	}
 }
 
+func TestFormatCount(t *testing.T) {
+	tests := map[int64]string{
+		0:       "0",
+		999:     "999",
+		1000:    "1,000",
+		1234567: "1,234,567",
+		-1234:   "-1,234",
+	}
+	for input, want := range tests {
+		if got := formatCount(input); got != want {
+			t.Fatalf("formatCount(%d) = %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestProgressBar(t *testing.T) {
+	bar, percent := progressBar(50, 100, 10)
+	if percent != 50 {
+		t.Fatalf("percent = %d, want 50", percent)
+	}
+	if bar != "[█████░░░░░]" {
+		t.Fatalf("bar = %q", bar)
+	}
+
+	bar, percent = progressBar(0, 0, 10)
+	if percent != 0 || bar != "[░░░░░░░░░░]" {
+		t.Fatalf("empty bar = %q percent %d", bar, percent)
+	}
+}
+
+func TestDuplicatesStatusTextTracksProgress(t *testing.T) {
+	finder := NewDuplicates(DuplicateOptions{Root: "/tmp"}).(DuplicateFinder)
+	finder.state.running = true
+	finder.state.progress = analyzer.DuplicateProgress{
+		Phase:   analyzer.DuplicateScanning,
+		Scanned: 83960,
+		Bytes:   10 * 1024 * 1024 * 1024,
+	}
+
+	scanning := finder.state.statusText(100)
+	for _, want := range []string{"Scanning", "83,960", "GiB", "[", "░"} {
+		if !strings.Contains(scanning, want) {
+			t.Fatalf("scanning status missing %q: %q", want, scanning)
+		}
+	}
+	finder.state.spinner = 1
+	if moved := finder.state.statusText(100); moved == scanning {
+		t.Fatalf("indeterminate bar did not move: %q", moved)
+	}
+
+	finder.state.progress = analyzer.DuplicateProgress{
+		Phase:          analyzer.DuplicateComparing,
+		Processed:      500,
+		Candidates:     1000,
+		ProcessedBytes: 5 * 1024 * 1024,
+	}
+	comparing := finder.state.statusText(100)
+	for _, want := range []string{"Comparing", "50%", "500/1,000", "5.0 MiB", "█"} {
+		if !strings.Contains(comparing, want) {
+			t.Fatalf("comparing status missing %q: %q", want, comparing)
+		}
+	}
+
+	view := finder.View(testStyles(), 100, 20)
+	if strings.Contains(view, "Scanning the selected path") {
+		t.Fatalf("view still shows the static scanning line:\n%s", view)
+	}
+}
+
+func TestDuplicatesTickKeepsWaiting(t *testing.T) {
+	screen := NewDuplicates(DuplicateOptions{Root: "/tmp"})
+	finder := screen.(DuplicateFinder)
+	finder.state.running = true
+
+	next, cmd := screen.Update(duplicateTickMsg{})
+	if cmd == nil {
+		t.Fatal("tick returned no wait command while running")
+	}
+	if next.(DuplicateFinder).state.spinner != 1 {
+		t.Fatal("tick did not advance the spinner")
+	}
+
+	finder.state.running = false
+	if _, cmd := screen.Update(duplicateTickMsg{}); cmd != nil {
+		t.Fatal("tick kept scheduling after the scan finished")
+	}
+}
+
 func TestDuplicatesCancelMessage(t *testing.T) {
 	status := formatDuplicateResult(analyzer.DuplicateResult{}, context.Canceled)
 	if !strings.Contains(status, "cancelled") {

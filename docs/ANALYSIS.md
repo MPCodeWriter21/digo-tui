@@ -108,8 +108,13 @@ Rules that apply to every strategy:
   size. Case is sensitive on Linux and insensitive on Windows and macOS.
 - A cancelled scan returns the partial result and the context error.
 - Files that cannot be read are reported in `Result.Errors` and skipped.
-- `DuplicateProgress` phases are `scanning`, `comparing`, and `done`. The
-  comparing phase is throttled like walk progress and counts processed files.
+- `DuplicateProgress` phases are `scanning`, `preparing`, `comparing`, and
+  `done`. Scanning counts emitted entries; preparing removes hard-link aliases;
+  comparing hashes or compares candidates.
+- Preparing and comparing report processed file counts and processed bytes,
+  throttled like walk progress. The Duplicates screen renders these counts with
+  a spinner, a determinate progress bar, and for scanning an animated
+  indeterminate bar.
 
 The Duplicates screen starts scans on demand (`enter` or `s`), shows live
 progress, lists groups, and tracks selections. Selected files can be moved to

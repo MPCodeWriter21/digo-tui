@@ -279,6 +279,19 @@ func TestFindDuplicatesProgress(t *testing.T) {
 	if final.Processed != result.Candidates {
 		t.Fatalf("processed = %d, want %d", final.Processed, result.Candidates)
 	}
+	if final.ProcessedBytes != result.Bytes {
+		t.Fatalf("processed bytes = %d, want %d", final.ProcessedBytes, result.Bytes)
+	}
+
+	phases := make(map[DuplicatePhase]bool)
+	for _, snapshot := range progress {
+		phases[snapshot.Phase] = true
+	}
+	for _, phase := range []DuplicatePhase{DuplicateScanning, DuplicatePreparing, DuplicateComparing, DuplicateDone} {
+		if !phases[phase] {
+			t.Fatalf("phase %q was never reported: %+v", phase, phases)
+		}
+	}
 }
 
 func TestFindDuplicatesCancellation(t *testing.T) {
