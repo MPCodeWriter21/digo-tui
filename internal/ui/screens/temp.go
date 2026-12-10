@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
+	"github.com/MPCodeWriter21/digo-tui/internal/batch"
 	"github.com/MPCodeWriter21/digo-tui/internal/filters"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
 	"github.com/MPCodeWriter21/digo-tui/internal/reveal"
@@ -69,6 +70,9 @@ type tempState struct {
 
 	dialog   *deleteDialog
 	deleting bool
+
+	rename     *renameDialog
+	lastRename *batch.Result
 }
 
 // TempFinder is the temp and useless-file finder screen.
@@ -103,6 +107,7 @@ func (t TempFinder) Bindings() []HelpBinding {
 		{Keys: "A / esc", Description: "all / clear"},
 		{Keys: "J / K", Description: "next / prev"},
 		{Keys: "o", Description: "reveal"},
+		{Keys: "n / u", Description: "batch rename / undo last rename"},
 		{Keys: "d / delete", Description: "delete selected"},
 	}
 }
@@ -116,7 +121,7 @@ func (t TempFinder) Analyze(root string) (Screen, tea.Cmd) {
 
 // CapturesTextInput reports whether the delete dialog is open.
 func (t TempFinder) CapturesTextInput() bool {
-	return t.state != nil && t.state.dialog != nil
+	return t.state != nil && (t.state.dialog != nil || t.state.rename != nil)
 }
 
 // Update implements Screen.
@@ -185,6 +190,16 @@ func (t TempFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		}
 		return t, nil
 	}
+	if state.rename != nil {
+		switch state.rename.handleKey(key) {
+		case renameActionCancel:
+			state.rename = nil
+			state.status = "Batch rename cancelled."
+		case renameActionApplied:
+			return t.finishRename()
+		}
+		return t, nil
+	}
 
 	switch key.String() {
 	case "enter", "s":
@@ -228,6 +243,10 @@ func (t TempFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		state.jumpCategory(-1)
 	case "d", "delete":
 		return t.openDeleteDialog()
+	case "n":
+		return t.openRenameDialog()
+	case "u":
+		return t.undoRename()
 	}
 	return t, nil
 }
@@ -430,6 +449,56 @@ func (t TempFinder) openDeleteDialog() (Screen, tea.Cmd) {
 	}
 	state.dialog = newDeleteDialog(targets)
 	return t, state.dialog.sizeCommand(Temp)
+}
+
+func (t TempFinder) openRenameDialog() (Screen, tea.Cmd) {
+	state := t.state
+	paths := state.selectedPaths()
+	if len(paths) == 0 {
+		paths = state.focusedPaths()
+	}
+	if len(paths) == 0 {
+		state.status = "Select items with space before renaming."
+		return t, nil
+	}
+	state.rename = newRenameDialog(state.options.Root, paths)
+	return t, nil
+}
+
+func (t TempFinder) finishRename() (Screen, tea.Cmd) {
+	state := t.state
+	dialog := state.rename
+	state.rename = nil
+	if dialog == nil {
+		return t, nil
+	}
+	if len(dialog.result.Done) > 0 {
+		result := dialog.result
+		state.lastRename = &result
+		state.selected = make(map[string]struct{})
+	}
+	state.err = dialog.applyErr
+	if len(dialog.result.Done) == 0 {
+		state.status = dialog.status
+		return t, nil
+	}
+	return t, t.startScan()
+}
+
+func (t TempFinder) undoRename() (Screen, tea.Cmd) {
+	state := t.state
+	if state.lastRename == nil || len(state.lastRename.Done) == 0 {
+		state.status = "No batch rename to undo."
+		return t, nil
+	}
+	if err := state.lastRename.Undo(); err != nil {
+		state.err = err
+		return t, t.startScan()
+	}
+	state.lastRename = nil
+	state.err = nil
+	state.selected = make(map[string]struct{})
+	return t, t.startScan()
 }
 
 func (t TempFinder) confirmDelete() (Screen, tea.Cmd) {
@@ -676,6 +745,9 @@ func (t TempFinder) View(styles theme.Styles, width, height int) string {
 	view := strings.Join(lines, "\n")
 	if state.dialog != nil {
 		view = overlay.Center(view, state.dialog.view(styles, width, height), width, height)
+	}
+	if state.rename != nil {
+		view = overlay.Center(view, state.rename.view(styles, width, height), width, height)
 	}
 	return view
 }

@@ -46,12 +46,12 @@ and even function as a file explorer.
   whole-tree and current-directory scopes.
 - **Filters** — include/exclude rules by glob, extension, size, and age,
   applied before *and* after analysis.
+- **Batch rename** — regex or literal transforms, prefix and suffix rules,
+  sequential numbering, an old/new preview, collision policies, and session
+  undo. Ordered batch moves with destination templates are planned.
 - **Settings screen** — edit theme, start screen, scan depth and workers,
   duplicate and media options, temp patterns, filters, and trash behaviour.
   Saves validate first and write to the loaded TOML file.
-- **Batch rename and move** — regex or simple rename transforms, ordered move
-  rules with destination templates, previews, dry runs, collision policies,
-  and undo.
 - **File info panel** — metadata, MIME and format sniffing, media details, and
   on-demand hashes.
 - **Hardware inventory** — host, CPU, memory, GPUs, disks and volumes, and

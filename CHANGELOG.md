@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Duplicate finder with size-sample, full-hash, full-bytes, and name
   strategies, hard-link alias handling, grouped wasted-space totals, and
   cancellable scans with throttled progress.
+- Batch rename from the Explorer with regex or literal find/replace, prefix and
+  suffix transforms, and sequential numbering. A preview table reports
+  conflicts and invalid names; abort, skip, and auto-suffix policies never
+  overwrite silently. `u` undoes the last successful or partial run for the
+  rest of the session.
 - Editable Settings screen with theme and start-screen choices, scan depth and
   worker limits, duplicate and media options, temp patterns, trash behaviour,
   save validation that stays in the UI, defaults reset, and revert. Saving

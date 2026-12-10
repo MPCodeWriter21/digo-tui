@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/MPCodeWriter21/digo-tui/internal/batch"
 	"github.com/MPCodeWriter21/digo-tui/internal/dirsize"
 	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
@@ -50,6 +51,9 @@ type explorerState struct {
 
 	dialog   *deleteDialog
 	deleting bool
+
+	rename     *renameDialog
+	lastRename *batch.Result
 
 	showSizes  bool
 	sizeRun    int
@@ -162,6 +166,7 @@ func (e FileExplorer) Bindings() []HelpBinding {
 		{Keys: "A / esc", Description: "all / clear"},
 		{Keys: "o", Description: "reveal"},
 		{Keys: "a", Description: "analyze"},
+		{Keys: "n / u", Description: "batch rename / undo last rename"},
 		{Keys: "d / delete", Description: "delete selected"},
 		{Keys: ". / H", Description: "toggle hidden"},
 		{Keys: "s / S", Description: "sort / reverse"},
@@ -174,7 +179,7 @@ func (e FileExplorer) CapturesTextInput() bool {
 	if e.state == nil {
 		return false
 	}
-	return e.state.dialog != nil || e.state.search.prompt != promptNone
+	return e.state.dialog != nil || e.state.rename != nil || e.state.search.prompt != promptNone
 }
 
 // Update implements Screen.
@@ -236,6 +241,16 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 			state.status = "Deletion cancelled."
 		case deleteActionConfirm:
 			return e.confirmDelete()
+		}
+		return e, nil
+	}
+	if state.rename != nil {
+		switch state.rename.handleKey(key) {
+		case renameActionCancel:
+			state.rename = nil
+			state.status = "Batch rename cancelled."
+		case renameActionApplied:
+			return e.finishRename()
 		}
 		return e, nil
 	}
@@ -313,6 +328,10 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return e, state.requestSizes()
 	case "d", "delete":
 		return e.openDeleteDialog()
+	case "n":
+		return e.openRenameDialog()
+	case "u":
+		return e.undoRename()
 	case ".", "H":
 		return e, state.toggleHidden()
 	case "s":
@@ -424,6 +443,65 @@ func (e FileExplorer) openDeleteDialog() (Screen, tea.Cmd) {
 	}
 	state.dialog = newDeleteDialog(targets)
 	return e, state.dialog.sizeCommand(Explorer)
+}
+
+func (e FileExplorer) openRenameDialog() (Screen, tea.Cmd) {
+	state := e.state
+	paths := state.selectedPaths()
+	if len(paths) == 0 {
+		if entry, ok := state.current(); ok {
+			paths = []string{entry.Path}
+		}
+	}
+	if len(paths) == 0 {
+		state.status = "Nothing to rename."
+		return e, nil
+	}
+	state.rename = newRenameDialog(state.cwd, paths)
+	return e, nil
+}
+
+func (e FileExplorer) finishRename() (Screen, tea.Cmd) {
+	state := e.state
+	dialog := state.rename
+	state.rename = nil
+	if dialog == nil {
+		return e, nil
+	}
+	state.lastRename = nil
+	if len(dialog.result.Done) > 0 {
+		result := dialog.result
+		state.lastRename = &result
+		state.selected = make(map[string]struct{})
+	}
+	state.err = dialog.applyErr
+	command := state.refresh()
+	if len(dialog.result.Done) > 0 {
+		state.status = dialog.status + " Press u to undo."
+	} else {
+		state.status = dialog.status
+	}
+	return e, command
+}
+
+func (e FileExplorer) undoRename() (Screen, tea.Cmd) {
+	state := e.state
+	if state.lastRename == nil || len(state.lastRename.Done) == 0 {
+		state.status = "No batch rename to undo."
+		return e, nil
+	}
+	count := len(state.lastRename.Done)
+	if err := state.lastRename.Undo(); err != nil {
+		state.err = err
+		state.status = "Undo failed: " + err.Error()
+		return e, state.refresh()
+	}
+	state.lastRename = nil
+	state.err = nil
+	state.selected = make(map[string]struct{})
+	command := state.refresh()
+	state.status = fmt.Sprintf("Restored %d original %s.", count, plural(count, "name", "names"))
+	return e, command
 }
 
 func (e FileExplorer) confirmDelete() (Screen, tea.Cmd) {
@@ -979,6 +1057,8 @@ func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 	view := strings.Join(lines, "\n")
 	if state.dialog != nil {
 		view = overlay.Center(view, state.dialog.view(styles, width, height), width, height)
+	} else if state.rename != nil {
+		view = overlay.Center(view, state.rename.view(styles, width, height), width, height)
 	} else if state.search.prompt != promptNone {
 		view = overlay.Center(view, e.renderPrompt(styles, width), width, height)
 	} else if state.analysisMenu {

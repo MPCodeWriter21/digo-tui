@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
+	"github.com/MPCodeWriter21/digo-tui/internal/batch"
 	"github.com/MPCodeWriter21/digo-tui/internal/filters"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
 	"github.com/MPCodeWriter21/digo-tui/internal/reveal"
@@ -102,6 +103,9 @@ type duplicateState struct {
 	dialog    *deleteDialog
 	minDialog *minSizeDialog
 	deleting  bool
+
+	rename     *renameDialog
+	lastRename *batch.Result
 }
 
 // DuplicateFinder is the duplicate-finder screen.
@@ -140,6 +144,7 @@ func (d DuplicateFinder) Bindings() []HelpBinding {
 		{Keys: "A / esc", Description: "all / clear"},
 		{Keys: "J / K", Description: "next / prev"},
 		{Keys: "o", Description: "reveal"},
+		{Keys: "n / u", Description: "batch rename / undo last rename"},
 		{Keys: "d / delete", Description: "delete selected"},
 	}
 }
@@ -157,7 +162,7 @@ func (d DuplicateFinder) CapturesTextInput() bool {
 	if d.state == nil {
 		return false
 	}
-	return d.state.minDialog != nil || d.state.dialog != nil
+	return d.state.minDialog != nil || d.state.dialog != nil || d.state.rename != nil
 }
 
 // Update implements Screen.
@@ -222,6 +227,16 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	if state.minDialog != nil {
 		return d.handleMinSizeKey(key)
 	}
+	if state.rename != nil {
+		switch state.rename.handleKey(key) {
+		case renameActionCancel:
+			state.rename = nil
+			state.status = "Batch rename cancelled."
+		case renameActionApplied:
+			return d.finishRename()
+		}
+		return d, nil
+	}
 
 	switch key.String() {
 	case "enter", "s":
@@ -275,6 +290,10 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return d, nil
 	case "d", "delete":
 		return d.openDeleteDialog()
+	case "n":
+		return d.openRenameDialog()
+	case "u":
+		return d.undoRename()
 	case "m", "min":
 		if state.running {
 			state.status = "Wait for the scan to finish or press c to cancel it."
@@ -330,6 +349,56 @@ func (d DuplicateFinder) openDeleteDialog() (Screen, tea.Cmd) {
 	}
 	state.dialog = newDeleteDialog(targets)
 	return d, nil
+}
+
+func (d DuplicateFinder) openRenameDialog() (Screen, tea.Cmd) {
+	state := d.state
+	paths := state.selectedPaths()
+	if len(paths) == 0 {
+		paths = state.focusedPaths()
+	}
+	if len(paths) == 0 {
+		state.status = "Select files with space before renaming."
+		return d, nil
+	}
+	state.rename = newRenameDialog(state.options.Root, paths)
+	return d, nil
+}
+
+func (d DuplicateFinder) finishRename() (Screen, tea.Cmd) {
+	state := d.state
+	dialog := state.rename
+	state.rename = nil
+	if dialog == nil {
+		return d, nil
+	}
+	if len(dialog.result.Done) > 0 {
+		result := dialog.result
+		state.lastRename = &result
+		state.selected = make(map[string]struct{})
+	}
+	state.err = dialog.applyErr
+	if len(dialog.result.Done) == 0 {
+		state.status = dialog.status
+		return d, nil
+	}
+	return d, d.startScan()
+}
+
+func (d DuplicateFinder) undoRename() (Screen, tea.Cmd) {
+	state := d.state
+	if state.lastRename == nil || len(state.lastRename.Done) == 0 {
+		state.status = "No batch rename to undo."
+		return d, nil
+	}
+	if err := state.lastRename.Undo(); err != nil {
+		state.err = err
+		return d, d.startScan()
+	}
+	state.lastRename = nil
+	state.err = nil
+	state.selected = make(map[string]struct{})
+	return d, d.startScan()
 }
 
 func (d DuplicateFinder) handleDialogKey(key tea.KeyMsg) (Screen, tea.Cmd) {
@@ -981,6 +1050,9 @@ func (d DuplicateFinder) View(styles theme.Styles, width, height int) string {
 	view := strings.Join(lines, "\n")
 	if state.dialog != nil {
 		view = overlay.Center(view, state.dialog.view(styles, width, height), width, height)
+	}
+	if state.rename != nil {
+		view = overlay.Center(view, state.rename.view(styles, width, height), width, height)
 	}
 	return view
 }

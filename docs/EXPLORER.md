@@ -48,6 +48,8 @@ roles and marker rules are documented in [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
 | `J` | Jump to a full or relative path |
 | `z` | Show or hide directory sizes |
 | `a` | Open the analysis menu |
+| `n` | Batch rename selected entries, or the cursor entry |
+| `u` | Undo the last batch rename |
 | `d` / `delete` | Delete selected entries, or the cursor entry |
 | `.` / `H` | Toggle hidden entries and save `ui.show_hidden` |
 | `s` | Cycle sort: name, size, modified |
@@ -141,6 +143,16 @@ uses the error color.
 
 Successful removals disappear from the listing. Per-item failures are reported
 while the rest of the batch continues. See [DELETION.md](DELETION.md).
+
+## Batch rename
+
+`n` opens a preview dialog over the listing. It renames the marked entries, or
+the cursor entry when nothing is marked, with regex or literal find/replace,
+prefix, suffix, and optional sequential numbering. The preview flags conflicts
+and invalid names before anything runs. See [BATCH.md](BATCH.md).
+
+`u` restores the original names from the last successful or partial rename for
+the rest of the session.
 
 ## Errors
 

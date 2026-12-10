@@ -31,6 +31,8 @@ shortcuts. Press `?` or `esc` to close it.
 | `J` | Jump to a full or relative path |
 | `z` | Show or hide directory sizes |
 | `a` | Open the analysis menu |
+| `n` | Batch rename selected entries or the cursor entry |
+| `u` | Undo the last batch rename |
 | `d` / `delete` | Delete selected entries |
 | `.` / `H` | Toggle hidden entries |
 | `s` / `S` | Cycle sort / reverse order |
@@ -63,6 +65,8 @@ entry switches to that tab and starts the scan immediately.
 | `A` / `esc` | Select all exact groups / clear the selection (fuzzy groups are skipped) |
 | `J` / `K` | Next / previous group |
 | `o` | Reveal the focused file in the file manager |
+| `n` | Batch rename selected files, or the focused group |
+| `u` | Undo the last batch rename |
 | `d` / `delete` | Delete selected files |
 
 ## Statistics
@@ -89,6 +93,8 @@ entry switches to that tab and starts the scan immediately.
 | `A` / `esc` | Select all / clear the selection |
 | `J` / `K` | Next / previous category |
 | `o` | Reveal the focused item in the file manager |
+| `n` | Batch rename selected items, or the focused category |
+| `u` | Undo the last batch rename |
 | `d` / `delete` | Delete selected items |
 
 ## Settings
