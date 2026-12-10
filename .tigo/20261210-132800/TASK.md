@@ -1,6 +1,6 @@
 # Add Explorer search, filter, and path jump
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 78
 - TAGS: ui, explorer, search
 
