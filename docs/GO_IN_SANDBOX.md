@@ -53,20 +53,19 @@ Keep `GOMODCACHE` and `GOCACHE` under `/tmp`: the workspace snapshot ignores
 bash scripts/go-sandbox/with-go.sh go build ./...
 bash scripts/go-sandbox/with-go.sh go vet ./...
 bash scripts/go-sandbox/with-go.sh go test -count=1 ./...
-bash scripts/go-sandbox/with-go.sh go test -race ./internal/handler/   # gcc is present
+bash scripts/go-sandbox/with-go.sh go test -race ./internal/config/     # gcc is present
 bash scripts/go-sandbox/with-go.sh gofmt -l .                          # no output = clean
 
-bash scripts/go-sandbox/with-go.sh make test      # go test -race ./..., ~3.5 min
+bash scripts/go-sandbox/with-go.sh make test      # go test -race ./...
 bash scripts/go-sandbox/with-go.sh make fmt
-bash scripts/go-sandbox/with-go.sh make swagger   # needs swag on PATH, see §4
 ```
 
-`make` targets run from the repository root (the wrapper detects `make` as the
-first argument);. Override either with `WITHGO_DIR=…` or `REPO=…`.
+`make` targets run from the repository root; `with-go.sh` changes there by
+default. Override with `WITHGO_DIR=…` or `REPO=…`.
 
 The wrapper does three things: it sources `/tmp/gobin/env.sh`, changes into the
-right directory, and **moves `backend/go.sum` aside for the run, restoring it on
-exit** — including on failure or Ctrl-C.
+right directory, and **moves `go.sum` aside for the run, restoring it on exit** —
+including on failure or Ctrl-C.
 
 ### Why the `go.sum` dance
 
@@ -83,13 +82,13 @@ Restoring `go.sum` is what keeps `git status` clean — **never commit a deleted
 `go.sum`**, since CI verifies it. Check before every commit:
 
 ```bash
-git status --short   # must not list backend/go.sum
+git status --short   # must not list go.sum
 ```
 
 To drive `go` by hand, source the environment and move the file yourself:
 
 ```bash
-source /tmp/gobin/env.sh && cd backend
+source /tmp/gobin/env.sh
 mv go.sum /tmp/go.sum.real
 go test ./... ; mv /tmp/go.sum.real go.sum
 ```
@@ -133,22 +132,19 @@ to the `REPOS` map as well.
 | `checksum mismatch … go.sum` | repacked zips ≠ published hashes | run through `with-go.sh`, or move `go.sum` aside |
 | `unrecognized import path … https fetch: … EOF` after `GOPRIVATE=*` | `GOPRIVATE` implies `GONOPROXY=*`, which bypasses the local proxy | unset it; `env.sh` already does |
 | `rm: cannot remove …: Permission denied` deleting the module cache | module directories are read-only | `chmod -R u+w /tmp/gomod && rm -rf /tmp/gomod` |
-| the first build takes ~2 min | compiling the whole tree against a cold cache | later runs take seconds; `go test ./internal/handler/` is the fast loop |
+| the first build takes ~2 min | compiling the whole tree against a cold cache | later runs take seconds; `go test ./internal/config/` is the fast loop |
 
 ---
 
 ## 5. What this does *not* replace
 
 - **`golangci-lint`** — not bundled, and building it pulls its own module graph.
-  CI runs v2.11.4; locally stick to `gofmt -l`, `go vet ./...` and the tests.
+  CI runs v2.15.0; locally stick to `gofmt -l`, `go vet ./...` and the tests.
 - **`go.sum` verification** — bypassed locally by design; CI stays the authority
   on module integrity.
-- **Postgres/Redis-dependent tests** — the suite runs without them (integration
-  tests are guarded), but nothing here starts the compose stack.
 
-Everything else the backend CI does — build, vet, the full `go test ./...`
-(33 packages), `-race`, swagger annotations and the spec diff — is reproducible
-in this sandbox.
+Everything else CI does — build, vet, `go test ./...`, `-race`, formatting, and
+the golangci-lint run — is reproducible in this sandbox.
 
 ---
 
