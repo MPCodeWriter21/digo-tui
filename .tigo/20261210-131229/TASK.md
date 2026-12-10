@@ -1,6 +1,6 @@
 # Watch the Explorer directory for external changes
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 72
 - TAGS: ui, explorer, watcher
 
