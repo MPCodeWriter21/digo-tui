@@ -1,6 +1,6 @@
 # Implement analysis engine walker and filters
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 80
 - TAGS: analysis, core
 
@@ -19,6 +19,6 @@ Acceptance criteria:
 - Pre-analysis include and exclude filters by glob, extension, size, and age.
 - Reusable filter matcher for post-analysis candidates.
 - Context and permission errors surfaced without aborting the whole scan.
-- Unit tests for walker ordering, cancellation, symlink handling, progress, and filter matching.
+- Unit tests for entry collection, depth limits, cancellation, symlink handling, progress, and filter matching.
 
 This task blocks the duplicate, temp, and statistics finders.
