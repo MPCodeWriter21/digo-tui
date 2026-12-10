@@ -1,6 +1,6 @@
 # Add normalized media-title duplicate matching
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 78
 - TAGS: v1, analysis, duplicates, media
 
