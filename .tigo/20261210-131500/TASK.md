@@ -1,6 +1,6 @@
 # Separate Explorer kind tag from the size column
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 60
 - TAGS: ui, explorer, fix
 
