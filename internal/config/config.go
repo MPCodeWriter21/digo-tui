@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/bmatcuk/doublestar/v4"
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/platform"
@@ -86,7 +87,8 @@ type DuplicateConfig struct {
 
 // TempConfig holds temp-file finder defaults.
 type TempConfig struct {
-	UseBuiltinPatterns bool `toml:"use_builtin_patterns"`
+	UseBuiltinPatterns bool     `toml:"use_builtin_patterns"`
+	Patterns           []string `toml:"patterns,omitempty"`
 }
 
 // DeleteConfig holds deletion defaults.
@@ -145,6 +147,16 @@ func (c Config) Validate() error {
 	}
 	if c.Duplicates.MinSize < 0 {
 		problems = append(problems, errors.New("duplicates.min_size must be zero or greater"))
+	}
+	for _, pattern := range c.Temp.Patterns {
+		trimmed := strings.TrimSpace(pattern)
+		if trimmed == "" {
+			problems = append(problems, errors.New("temp.patterns must not contain empty patterns"))
+			continue
+		}
+		if !doublestar.ValidatePattern(trimmed) {
+			problems = append(problems, fmt.Errorf("temp.patterns entry %q is not a valid glob", pattern))
+		}
 	}
 
 	return errors.Join(problems...)

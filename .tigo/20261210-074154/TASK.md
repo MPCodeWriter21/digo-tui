@@ -1,6 +1,6 @@
 # Implement temp and useless-file finder
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 70
 - TAGS: analysis, temp
 

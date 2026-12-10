@@ -65,6 +65,9 @@ workers = 8
 [duplicates]
 strategy = "full-hash"
 sample_bytes = 1024
+
+[temp]
+patterns = ["*.foo", "**/cache.tmp"]
 `)
 
 	cfg, err := Load(path)
@@ -85,6 +88,9 @@ sample_bytes = 1024
 	}
 	if cfg.Duplicates.MinSize != Defaults().Duplicates.MinSize {
 		t.Fatalf("min size lost default: %d", cfg.Duplicates.MinSize)
+	}
+	if strings.Join(cfg.Temp.Patterns, ",") != "*.foo,**/cache.tmp" {
+		t.Fatalf("temp patterns = %v", cfg.Temp.Patterns)
 	}
 	if !cfg.Delete.UseTrash {
 		t.Fatal("delete defaults should survive a partial file")
@@ -114,6 +120,8 @@ func TestValidate(t *testing.T) {
 		{name: "bad strategy", mutate: func(c *Config) { c.Duplicates.Strategy = "magic" }, want: "duplicates.strategy"},
 		{name: "negative sample", mutate: func(c *Config) { c.Duplicates.SampleBytes = -1 }, want: "sample_bytes"},
 		{name: "negative min size", mutate: func(c *Config) { c.Duplicates.MinSize = -1 }, want: "min_size"},
+		{name: "invalid temp pattern", mutate: func(c *Config) { c.Temp.Patterns = []string{"["} }, want: "temp.patterns"},
+		{name: "empty temp pattern", mutate: func(c *Config) { c.Temp.Patterns = []string{" "} }, want: "temp.patterns"},
 	}
 
 	for _, test := range tests {

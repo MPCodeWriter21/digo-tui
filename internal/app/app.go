@@ -103,6 +103,13 @@ func Run(opts Options) error {
 			ShowHidden:     cfg.UI.ShowHidden,
 			SaveShowHidden: saveShowHidden,
 		},
+		Temp: screens.TempOptions{
+			Root:               startPath,
+			MaxDepth:           cfg.Analysis.MaxDepth,
+			Workers:            cfg.Analysis.Workers,
+			UseBuiltinPatterns: cfg.Temp.UseBuiltinPatterns,
+			Patterns:           cfg.Temp.Patterns,
+		},
 		Duplicates: screens.DuplicateOptions{
 			Root:        startPath,
 			Strategy:    duplicateStrategy,

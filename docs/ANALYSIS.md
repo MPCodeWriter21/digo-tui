@@ -129,3 +129,10 @@ saved to the loaded config file and filters the current groups immediately.
 Files below the minimum are skipped by the walker on the next scan. Selected
 files can be moved to the OS trash or permanently deleted through the
 confirmation dialog; see [DELETION.md](DELETION.md).
+
+## Temp and useless files
+
+`analyzer.FindTempFiles` uses the same walker and filter set. It collects
+pattern matches, empty files, empty directories, and broken symlinks, then
+groups them by category. Pattern matching and category rules are documented in
+[TEMP_FILES.md](TEMP_FILES.md).
