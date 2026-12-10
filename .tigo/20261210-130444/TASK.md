@@ -1,6 +1,6 @@
 # Refine directory sizes: status, sort, cache
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 70
 - TAGS: ui, ux, sizes
 
