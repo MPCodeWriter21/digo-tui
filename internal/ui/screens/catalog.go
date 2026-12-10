@@ -35,6 +35,13 @@ type Screen interface {
 	View(styles theme.Styles, width, height int) string
 }
 
+// InputCapturer is implemented by screens that read raw text in a modal. The
+// router must route printable keys to them instead of treating the keys as tab
+// shortcuts.
+type InputCapturer interface {
+	CapturesTextInput() bool
+}
+
 var catalog = []Descriptor{
 	{
 		ID:          Explorer,

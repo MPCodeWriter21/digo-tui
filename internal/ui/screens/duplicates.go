@@ -110,6 +110,15 @@ func NewDuplicates(options DuplicateOptions) Screen {
 // Init implements Screen.
 func (d DuplicateFinder) Init() tea.Cmd { return nil }
 
+// CapturesTextInput reports whether a modal is reading text. The router then
+// sends digits and other printable keys here instead of switching tabs.
+func (d DuplicateFinder) CapturesTextInput() bool {
+	if d.state == nil {
+		return false
+	}
+	return d.state.minDialog != nil || d.state.dialog != nil
+}
+
 // Update implements Screen.
 func (d DuplicateFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
 	if event, ok := msg.(duplicateEvent); ok {
