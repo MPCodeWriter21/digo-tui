@@ -1,6 +1,6 @@
 # Implement trash-safe deletion across platforms
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 70
 - TAGS: deletion, platform
 

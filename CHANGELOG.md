@@ -27,7 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   strategies, hard-link alias handling, grouped wasted-space totals, and
   cancellable scans with throttled progress.
 - Duplicates screen with on-demand scans, live progress, group navigation, and
-  selection. Deletion stays disabled until the trash backends land.
+  selection.
+- Trash package: freedesktop.org trash on Linux, Finder trash on macOS, and the
+  Recycle Bin on Windows, with a verified copy fallback across filesystems.
+- Deletion from the Duplicates screen: trash by default, permanent deletion
+  behind a typed confirmation, and per-item failure reporting.
 - `digo [path]`, `--version` build stamp, and `--config` override.
 - Makefile targets and GitHub Actions CI for formatting, vetting, tests, and
   cross-platform builds.

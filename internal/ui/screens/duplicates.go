@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"sort"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
+	"github.com/MPCodeWriter21/digo-tui/internal/trash"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
 
@@ -33,6 +36,20 @@ type duplicateRow struct {
 	file  int // -1 for a group header
 }
 
+type deleteDialog struct {
+	mode   trash.Mode
+	paths  []string
+	bytes  int64
+	typed  string
+	notice string
+}
+
+type deleteDoneEvent struct {
+	result trash.Result
+	err    error
+	mode   trash.Mode
+}
+
 type duplicateState struct {
 	options DuplicateOptions
 	events  chan duplicateEvent
@@ -48,6 +65,9 @@ type duplicateState struct {
 	cursor   int
 	offset   int
 	selected map[string]struct{}
+
+	dialog   *deleteDialog
+	deleting bool
 }
 
 // DuplicateFinder is the duplicate-finder screen.
@@ -82,6 +102,10 @@ func (d DuplicateFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		}
 		return d, nil
 	}
+	if event, ok := msg.(deleteDoneEvent); ok {
+		d.state.finishDelete(event)
+		return d, nil
+	}
 
 	key, ok := msg.(tea.KeyMsg)
 	if !ok {
@@ -92,6 +116,13 @@ func (d DuplicateFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
 
 func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	state := d.state
+	if state.deleting {
+		state.status = "Deletion is in progress..."
+		return d, nil
+	}
+	if state.dialog != nil {
+		return d.handleDialogKey(key)
+	}
 
 	switch key.String() {
 	case "enter", "s":
@@ -126,10 +157,86 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		state.toggleSelection()
 		return d, nil
 	case "d", "delete":
-		state.status = "Deletion is disabled until the trash backend lands (Task 20261210-074210)."
-		return d, nil
+		return d.openDeleteDialog()
 	}
 	return d, nil
+}
+
+func (d DuplicateFinder) openDeleteDialog() (Screen, tea.Cmd) {
+	state := d.state
+	paths, bytes := state.selectedFiles()
+	if len(paths) == 0 {
+		state.status = "Select files with space before deleting."
+		return d, nil
+	}
+	state.dialog = &deleteDialog{
+		mode:  trash.ModeTrash,
+		paths: paths,
+		bytes: bytes,
+	}
+	return d, nil
+}
+
+func (d DuplicateFinder) handleDialogKey(key tea.KeyMsg) (Screen, tea.Cmd) {
+	state := d.state
+	dialog := state.dialog
+
+	switch key.String() {
+	case "esc", "n":
+		state.dialog = nil
+		state.status = "Deletion cancelled."
+		return d, nil
+	case "p":
+		if dialog.mode == trash.ModeTrash {
+			dialog.mode = trash.ModePermanent
+			dialog.typed = ""
+			dialog.notice = "Permanent deletion cannot be undone."
+			return d, nil
+		}
+	case "enter":
+		if dialog.mode == trash.ModeTrash || dialog.typed == "delete" {
+			return d.confirmDelete()
+		}
+		dialog.notice = `Type "delete" exactly to confirm.`
+		return d, nil
+	case "y":
+		if dialog.mode == trash.ModeTrash {
+			return d.confirmDelete()
+		}
+		return d, nil
+	case "backspace":
+		if dialog.mode == trash.ModePermanent && dialog.typed != "" {
+			runes := []rune(dialog.typed)
+			dialog.typed = string(runes[:len(runes)-1])
+			dialog.notice = ""
+		}
+		return d, nil
+	}
+
+	if dialog.mode == trash.ModePermanent && key.Type == tea.KeyRunes {
+		dialog.typed += string(key.Runes)
+		if len(dialog.typed) > 32 {
+			dialog.typed = dialog.typed[:32]
+		}
+		dialog.notice = ""
+	}
+	return d, nil
+}
+
+func (d DuplicateFinder) confirmDelete() (Screen, tea.Cmd) {
+	state := d.state
+	dialog := state.dialog
+	state.dialog = nil
+	state.deleting = true
+
+	paths := append([]string(nil), dialog.paths...)
+	mode := dialog.mode
+	state.status = fmt.Sprintf("Removing %d files...", len(paths))
+
+	return d, func() tea.Msg {
+		result, err := trash.Delete(context.Background(), paths, mode)
+		return deleteDoneEvent{result: result, err: err, mode: mode}
+	}
 }
 
 func (d DuplicateFinder) startScan() tea.Cmd {
@@ -211,6 +318,108 @@ func (s *duplicateState) apply(event duplicateEvent) {
 	s.status = formatDuplicateResult(s.result, s.err)
 }
 
+func (s *duplicateState) selectedFiles() ([]string, int64) {
+	var (
+		paths []string
+		bytes int64
+	)
+	for _, group := range s.result.Groups {
+		for _, file := range group.Files {
+			if _, ok := s.selected[file.Path]; ok {
+				paths = append(paths, file.Path)
+				bytes += file.Size
+			}
+		}
+	}
+	sort.Strings(paths)
+	return paths, bytes
+}
+
+func (s *duplicateState) finishDelete(event deleteDoneEvent) {
+	s.deleting = false
+
+	removed := make(map[string]struct{}, len(event.result.Succeeded))
+	var removedBytes int64
+	for _, path := range event.result.Succeeded {
+		removed[path] = struct{}{}
+		delete(s.selected, path)
+	}
+	for _, group := range s.result.Groups {
+		for _, file := range group.Files {
+			if _, ok := removed[file.Path]; ok {
+				removedBytes += file.Size
+			}
+		}
+	}
+
+	s.result = removeDeletedFiles(s.result, removed)
+	s.result.Candidates -= int64(len(removed))
+	if s.result.Candidates < 0 {
+		s.result.Candidates = 0
+	}
+	s.result.Bytes -= removedBytes
+	if s.result.Bytes < 0 {
+		s.result.Bytes = 0
+	}
+	s.progress.Groups = len(s.result.Groups)
+	s.rows = flattenGroups(s.result.Groups)
+	s.offset = 0
+	if s.cursor >= len(s.rows) {
+		s.cursor = maxInt(0, len(s.rows)-1)
+	}
+
+	action := "Moved"
+	if event.mode == trash.ModePermanent {
+		action = "Permanently deleted"
+	}
+	noun := "files"
+	if len(removed) == 1 {
+		noun = "file"
+	}
+	status := fmt.Sprintf("%s %d %s (%s).", action, len(removed), noun, humanBytes(removedBytes))
+	if len(event.result.Failed) > 0 {
+		status += fmt.Sprintf(" %d failed: %s", len(event.result.Failed), summarizeFailure(event.result.Failed[0]))
+	}
+	s.err = nil
+	if event.err != nil {
+		status = "Deletion stopped: " + event.err.Error()
+		if len(removed) > 0 {
+			status += fmt.Sprintf(" %d files were removed.", len(removed))
+		}
+		s.err = event.err
+	} else if len(removed) == 0 && len(event.result.Failed) > 0 {
+		s.err = event.result.Failed[0]
+	}
+	s.status = status
+}
+
+func removeDeletedFiles(result analyzer.DuplicateResult, removed map[string]struct{}) analyzer.DuplicateResult {
+	groups := make([]analyzer.DuplicateGroup, 0, len(result.Groups))
+	for _, group := range result.Groups {
+		files := make([]analyzer.DuplicateFile, 0, len(group.Files))
+		for _, file := range group.Files {
+			if _, ok := removed[file.Path]; ok {
+				continue
+			}
+			files = append(files, file)
+		}
+		if len(files) < 2 {
+			continue
+		}
+		groups = append(groups, analyzer.DuplicateGroup{
+			Size:   group.Size,
+			Files:  files,
+			Wasted: group.Size * int64(len(files)-1),
+		})
+	}
+	result.Groups = groups
+	return result
+}
+
+func summarizeFailure(failure trash.Failure) string {
+	return filepath.Base(failure.Path) + ": " + failure.Err.Error()
+}
+
 func (s *duplicateState) move(delta int) {
 	if len(s.rows) == 0 {
 		return
@@ -272,6 +481,9 @@ func flattenGroups(groups []analyzer.DuplicateGroup) []duplicateRow {
 func (d DuplicateFinder) View(styles theme.Styles, width, height int) string {
 	width = clampWidth(width)
 	state := d.state
+	if state.dialog != nil {
+		return d.renderDeleteDialog(styles, width, height)
+	}
 
 	lines := []string{
 		styles.Title.Render("Duplicate finder"),
@@ -295,6 +507,61 @@ func (d DuplicateFinder) View(styles theme.Styles, width, height int) string {
 	}
 
 	lines = append(lines, styles.Muted.Render(truncatePlain(d.state.footerText(), width)))
+	if len(lines) > height {
+		lines = lines[:maxInt(1, height)]
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (d DuplicateFinder) renderDeleteDialog(styles theme.Styles, width, height int) string {
+	dialog := d.state.dialog
+	count := len(dialog.paths)
+	noun := "files"
+	if count == 1 {
+		noun = "file"
+	}
+
+	lines := []string{
+		styles.Title.Render("Delete files"),
+		styles.Muted.Render(truncatePlain(fmt.Sprintf("Path: %s", d.state.options.Root), width)),
+		"",
+	}
+
+	if dialog.mode == trash.ModeTrash {
+		lines = append(lines,
+			styles.Body.Render(truncatePlain(fmt.Sprintf("Move %d %s (%s) to the trash?", count, noun, humanBytes(dialog.bytes)), width)),
+			styles.Muted.Render("You can restore them from the operating system trash."),
+		)
+	} else {
+		lines = append(lines,
+			styles.Warning.Render(truncatePlain(fmt.Sprintf("Permanently delete %d %s (%s)?", count, noun, humanBytes(dialog.bytes)), width)),
+			styles.Error.Render("This cannot be undone."),
+			"",
+			styles.Body.Render(truncatePlain("Type delete to confirm: "+dialog.typed+"_", width)),
+		)
+	}
+
+	if dialog.notice != "" {
+		lines = append(lines, "", styles.Warning.Render(truncatePlain(dialog.notice, width)))
+	}
+
+	maxPaths := height - len(lines) - 3
+	if maxPaths > 0 {
+		lines = append(lines, "")
+		for index, path := range dialog.paths {
+			if index >= maxPaths {
+				lines = append(lines, styles.Muted.Render(fmt.Sprintf("... and %d more", len(dialog.paths)-index)))
+				break
+			}
+			lines = append(lines, styles.Muted.Render(truncatePlain("  "+path, width)))
+		}
+	}
+
+	hints := "enter/y move to trash  p permanent delete  esc cancel"
+	if dialog.mode == trash.ModePermanent {
+		hints = `type "delete", enter confirm  esc cancel`
+	}
+	lines = append(lines, "", styles.Body.Render(truncatePlain(hints, width)))
 	if len(lines) > height {
 		lines = lines[:maxInt(1, height)]
 	}
@@ -381,6 +648,9 @@ func (s *duplicateState) statusLine() string {
 }
 
 func (s *duplicateState) footerText() string {
+	if s.deleting {
+		return "Deletion in progress..."
+	}
 	selected, bytes := s.selectionTotals()
 	hints := "enter/s scan  c cancel  j/k move  space select  d delete"
 	if len(s.rows) > 0 {

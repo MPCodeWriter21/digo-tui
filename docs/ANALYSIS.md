@@ -112,5 +112,6 @@ Rules that apply to every strategy:
   comparing phase is throttled like walk progress and counts processed files.
 
 The Duplicates screen starts scans on demand (`enter` or `s`), shows live
-progress, lists groups, and tracks selections. Deletion stays disabled until the
-trash backend lands, so there is only one safe deletion path in the final app.
+progress, lists groups, and tracks selections. Selected files can be moved to
+the OS trash or permanently deleted through the confirmation dialog; see
+[DELETION.md](DELETION.md).
