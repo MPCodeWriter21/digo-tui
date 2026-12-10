@@ -1,6 +1,6 @@
 # Implement TOML config schema and editable settings screen
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 60
 - TAGS: config, ui
 
