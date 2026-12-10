@@ -113,7 +113,7 @@ sample_bytes = 4096
 - [x] TUI shell — screens, theme, keybindings
 - [ ] File explorer
 - [x] Analysis engine (walker + filters)
-- [ ] Duplicate finder with configurable strategies
+- [x] Duplicate finder with configurable strategies
 - [ ] Media-title duplicate matching (normalized + optional fuzzy)
 - [ ] Temp/useless-file finder
 - [ ] File-type percentages
