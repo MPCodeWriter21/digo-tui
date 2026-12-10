@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Project skeleton: Go module, `cmd/digo` entry point, and the `internal/`
+  package layout.
+- TUI shell with a top tab bar for Explorer, Duplicates, Temp files,
+  Statistics, and Settings, plus descriptive roadmap placeholders.
+- Fixed dark theme with a palette registry ready for named themes.
+- Keyboard navigation with Tab/Shift+Tab, number keys, a help view, and
+  `q`/Ctrl+C to quit.
+- TOML configuration loading with defaults, validation, atomic saves, and
+  project-local (`.digo.toml`) and user-config discovery.
+- `digo [path]`, `--version` build stamp, and `--config` override.
+- Makefile targets and GitHub Actions CI for formatting, vetting, tests, and
+  cross-platform builds.
+
+[Unreleased]: https://github.com/MPCodeWriter21/digo-tui/compare/master...HEAD

@@ -7,9 +7,9 @@
 #   bash scripts/go-sandbox/with-go.sh make test        # make targets run from the repo root
 #
 # The modules that only live on golang.org / gopkg.in are repacked from GitHub
-# mirrors, so their hashes never match backend/go.sum. That file is moved aside
-# for the run and put back by a trap, so it survives failures and Ctrl-C and can
-# never be committed as deleted.
+# mirrors, so their hashes never match go.sum. That file is moved aside for the
+# run and put back by a trap, so it survives failures and Ctrl-C and can never
+# be committed as deleted.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -22,20 +22,16 @@ fi
 # shellcheck disable=SC1091
 source /tmp/gobin/env.sh
 
-if [ "${1:-}" = "make" ]; then
-  WORKDIR="$REPO"                      # the Makefile lives at the repository root
-else
-  WORKDIR="${WITHGO_DIR:-$REPO/backend}"
-fi
+WORKDIR="${WITHGO_DIR:-$REPO}"
 cd "$WORKDIR" || { echo "no such directory: $WORKDIR" >&2; exit 1; }
 
 BACKUP="$(mktemp /tmp/go.sum.XXXXXX)"
 restore() {
   if [ -f "$BACKUP" ]; then
-    mv "$BACKUP" "$REPO/backend/go.sum"
+    mv "$BACKUP" "$REPO/go.sum"
   fi
 }
 trap restore EXIT INT TERM
-[ -f "$REPO/backend/go.sum" ] && mv "$REPO/backend/go.sum" "$BACKUP"
+[ -f "$REPO/go.sum" ] && mv "$REPO/go.sum" "$BACKUP"
 
 "$@"

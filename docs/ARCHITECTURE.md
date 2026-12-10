@@ -1,0 +1,89 @@
+# Architecture
+
+Digo is a Bubble Tea application with a small, explicit layer between the CLI,
+the configuration, and the screens.
+
+## Startup flow
+
+1. `cmd/digo` parses `digo [path]`, `--version`, and `--config` with Cobra.
+2. `internal/app` resolves the start path and configuration, validates the
+   values, and selects a palette and start screen.
+3. `internal/ui` builds the root model and the screen router.
+4. The Bubble Tea program runs in the alternate screen.
+
+`internal/app` is the only package that knows about all the layers. The UI does
+not read configuration files, and the config package does not import the UI.
+
+## Packages
+
+| Package | Responsibility |
+| --- | --- |
+| `cmd/digo` | CLI surface and process exit codes. |
+| `internal/app` | Wiring: path resolution, config, palette, start screen. |
+| `internal/ui` | Root model, tab router, header, footer, help view. |
+| `internal/ui/screens` | Tab catalogue and the `Screen` interface. |
+| `internal/ui/theme` | Named palettes and the styles derived from them. |
+| `internal/config` | TOML schema, defaults, validation, discovery, save. |
+| `internal/platform` | OS path helpers (`~` expansion, user config dir). |
+| `internal/version` | Build-stamp formatting. |
+
+Feature packages (`internal/explorer`, `internal/analyzer`, `internal/filters`,
+`internal/trash`) will sit behind the same `Screen` interface.
+
+## Screen router
+
+Every tab implements:
+
+```go
+type Screen interface {
+	Init() tea.Cmd
+	Update(tea.Msg) (Screen, tea.Cmd)
+	View(styles theme.Styles, width, height int) string
+}
+```
+
+The catalogue in `internal/ui/screens/catalog.go` fixes the tab order and maps
+each screen ID to the `start_screen` config value. The root model owns one
+screen instance per tab and delegates messages to the active one. Global keys
+(tab switching, help, quit) are handled before delegation.
+
+Unimplemented tabs use `screens.Placeholder`, which renders the descriptor's
+description and roadmap. Replacing a placeholder means returning a real
+`Screen` from the router's construction path.
+
+## Theme registry
+
+`internal/ui/theme` keeps an ordered slice of `Palette` values. `Default`,
+`Get`, `List`, and `Names` are the only entry points; styles are rebuilt from a
+palette with `NewStyles`. Adding a named theme is appending a palette and, when
+the settings screen is ready, exposing it in the theme picker.
+
+## Configuration
+
+`config.Locator` resolves an explicit `--config` path, then `.digo.toml` in the
+start directory, then the user config directory. `Load` decodes on top of the
+defaults and rejects unknown keys. `Save` writes atomically through a temporary
+file in the destination directory.
+
+The configuration schema and precedence are documented in
+[CONFIGURATION.md](CONFIGURATION.md).
+
+## Build stamp
+
+`internal/version` holds three variables replaced at link time:
+
+```text
+internal/version.Version
+internal/version.Commit
+internal/version.Date
+```
+
+The Makefile fills them from `git describe`, the short commit, and the commit
+date. `go run` and plain `go build` keep the `dev` defaults.
+
+## Testing
+
+The unit tests cover config discovery, overlay, validation, and round trips;
+path expansion; version formatting; theme lookup; screen parsing; and the tab
+router, help toggle, and view sizing. Rendering snapshots are intentionally
+omitted until the feature screens settle.

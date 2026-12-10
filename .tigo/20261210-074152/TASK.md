@@ -1,6 +1,6 @@
 # Build TUI shell with tab router, theme system, and keybindings
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 90
 - TAGS: milestone-1, ui
 

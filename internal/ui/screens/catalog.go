@@ -1,0 +1,126 @@
+// Package screens defines the screens shown in the top tab bar.
+package screens
+
+import (
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
+)
+
+// ID identifies a screen and matches the start_screen config value.
+type ID string
+
+const (
+	Explorer   ID = "explorer"
+	Duplicates ID = "duplicates"
+	Temp       ID = "temp"
+	Stats      ID = "stats"
+	Settings   ID = "settings"
+)
+
+// Descriptor describes a screen in the tab catalogue.
+type Descriptor struct {
+	ID          ID
+	Title       string
+	Description string
+	Roadmap     []string
+}
+
+// Screen is implemented by every tab. The router owns nothing else.
+type Screen interface {
+	Init() tea.Cmd
+	Update(tea.Msg) (Screen, tea.Cmd)
+	View(styles theme.Styles, width, height int) string
+}
+
+var catalog = []Descriptor{
+	{
+		ID:          Explorer,
+		Title:       "Explorer",
+		Description: "Browse, sort, and inspect the files on your disk.",
+		Roadmap: []string{
+			"Directory listing with size, modified time, and type",
+			"Vim and arrow navigation with sort controls",
+			"Hidden-file toggle and permission-safe errors",
+			"Delete selected entries through the trash",
+		},
+	},
+	{
+		ID:          Duplicates,
+		Title:       "Duplicates",
+		Description: "Find duplicate files with configurable matching strategies.",
+		Roadmap: []string{
+			"Size plus first and last sample bytes (default)",
+			"Full SHA-256 hash, full-bytes, and name matching",
+			"Groups with wasted-space totals",
+			"Safe deletion of selected duplicates",
+		},
+	},
+	{
+		ID:          Temp,
+		Title:       "Temp files",
+		Description: "Find temp files, empty entries, and broken symlinks.",
+		Roadmap: []string{
+			"Built-in patterns for temp, backup, and editor files",
+			"User-defined include patterns",
+			"Empty files and directories",
+			"Broken symlinks on supported platforms",
+			"Bulk deletion through the trash",
+		},
+	},
+	{
+		ID:          Stats,
+		Title:       "Statistics",
+		Description: "See what takes space, grouped by file type.",
+		Roadmap: []string{
+			"Percentages by file count and total size",
+			"Whole-tree and per-directory breakdowns",
+			"Filter-aware aggregation",
+			"Terminal-sized tables and bars",
+		},
+	},
+	{
+		ID:          Settings,
+		Title:       "Settings",
+		Description: "View and edit the Digo configuration.",
+		Roadmap: []string{
+			"Theme selection and start screen",
+			"Duplicate strategy and sample sizes",
+			"Scan workers, depth, and temp patterns",
+			"Save and reset with validation feedback",
+		},
+	},
+}
+
+// All returns a copy of the tab catalogue in display order.
+func All() []Descriptor {
+	out := make([]Descriptor, len(catalog))
+	copy(out, catalog)
+	return out
+}
+
+// Lookup returns the descriptor for id.
+func Lookup(id ID) (Descriptor, bool) {
+	for _, descriptor := range catalog {
+		if descriptor.ID == id {
+			return descriptor, true
+		}
+	}
+	return Descriptor{}, false
+}
+
+// ParseID normalises a config value into a screen ID.
+func ParseID(value string) (ID, bool) {
+	id := ID(strings.ToLower(strings.TrimSpace(value)))
+	if _, ok := Lookup(id); !ok {
+		return "", false
+	}
+	return id, true
+}
+
+// Fallback is the screen used when config names an unknown screen.
+func Fallback() Descriptor {
+	return catalog[0]
+}

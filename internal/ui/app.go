@@ -1,0 +1,349 @@
+// Package ui contains the root Bubble Tea model and the tab router.
+package ui
+
+import (
+	"fmt"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/MPCodeWriter21/digo-tui/internal/ui/screens"
+	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
+)
+
+// Options configures the root model.
+type Options struct {
+	StartPath   string
+	ConfigPath  string
+	Version     string
+	Styles      theme.Styles
+	StartScreen screens.ID
+	Notice      string
+}
+
+// Model is the root Bubble Tea model. It owns the tab catalogue and the
+// per-tab screen models.
+type Model struct {
+	startPath    string
+	configPath   string
+	versionLabel string
+	styles       theme.Styles
+	notice       string
+
+	catalog  []screens.Descriptor
+	screens  map[screens.ID]screens.Screen
+	active   int
+	width    int
+	height   int
+	showHelp bool
+}
+
+// New builds the root model with a placeholder for every tab.
+func New(opts Options) Model {
+	catalog := screens.All()
+	model := Model{
+		startPath:    opts.StartPath,
+		configPath:   opts.ConfigPath,
+		versionLabel: opts.Version,
+		styles:       opts.Styles,
+		notice:       opts.Notice,
+		catalog:      catalog,
+		screens:      make(map[screens.ID]screens.Screen, len(catalog)),
+	}
+	if model.versionLabel == "" {
+		model.versionLabel = "digo"
+	}
+	for _, descriptor := range catalog {
+		model.screens[descriptor.ID] = screens.NewPlaceholder(descriptor)
+	}
+	for i, descriptor := range catalog {
+		if descriptor.ID == opts.StartScreen {
+			model.active = i
+			break
+		}
+	}
+	return model
+}
+
+// Init implements tea.Model.
+func (m Model) Init() tea.Cmd {
+	return m.current().Init()
+}
+
+// Update implements tea.Model.
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if size, ok := msg.(tea.WindowSizeMsg); ok {
+		m.width = size.Width
+		m.height = size.Height
+		return m, nil
+	}
+
+	key, ok := msg.(tea.KeyMsg)
+	if !ok {
+		if m.showHelp {
+			return m, nil
+		}
+		return m.updateActive(msg)
+	}
+
+	switch key.String() {
+	case "ctrl+c":
+		return m, tea.Quit
+	case "q":
+		if m.showHelp {
+			m.showHelp = false
+			return m, nil
+		}
+		return m, tea.Quit
+	case "?":
+		m.showHelp = !m.showHelp
+		return m, nil
+	case "esc":
+		if m.showHelp {
+			m.showHelp = false
+			return m, nil
+		}
+		return m.updateActive(msg)
+	}
+
+	if m.showHelp {
+		return m, nil
+	}
+
+	switch key.String() {
+	case "tab":
+		m.cycle(1)
+		return m, nil
+	case "shift+tab":
+		m.cycle(-1)
+		return m, nil
+	}
+
+	value := key.String()
+	if len(value) == 1 && value[0] >= '1' && value[0] <= '9' {
+		index := int(value[0] - '1')
+		if index < len(m.catalog) {
+			m.active = index
+			return m, nil
+		}
+	}
+
+	return m.updateActive(msg)
+}
+
+// View implements tea.Model.
+func (m Model) View() string {
+	if m.width <= 0 || m.height <= 0 {
+		return "Loading digo..."
+	}
+
+	header := m.renderHeader()
+	footer := m.renderFooter()
+
+	if m.height < 6 {
+		return strings.Join([]string{header, footer}, "\n")
+	}
+
+	separator := m.styles.Separator.Render(strings.Repeat("─", maxInt(1, m.width)))
+	contentHeight := m.height - 5
+
+	parts := []string{
+		header,
+		m.renderTabs(),
+		separator,
+		m.renderContent(contentHeight),
+		separator,
+		footer,
+	}
+	return strings.Join(parts, "\n")
+}
+
+func (m Model) current() screens.Screen {
+	screen, ok := m.screens[m.activeID()]
+	if !ok {
+		return screens.NewPlaceholder(screens.Fallback())
+	}
+	return screen
+}
+
+func (m Model) activeID() screens.ID {
+	if len(m.catalog) == 0 {
+		return ""
+	}
+	return m.catalog[m.active].ID
+}
+
+func (m *Model) cycle(delta int) {
+	total := len(m.catalog)
+	if total == 0 {
+		return
+	}
+	m.active = (m.active + delta + total) % total
+}
+
+func (m Model) updateActive(msg tea.Msg) (tea.Model, tea.Cmd) {
+	id := m.activeID()
+	next, cmd := m.current().Update(msg)
+	m.screens[id] = next
+	return m, cmd
+}
+
+func (m Model) renderHeader() string {
+	leftPlain := m.versionLabel
+	leftWidth := lipgloss.Width(leftPlain)
+	if leftWidth >= m.width {
+		return m.styles.Header.Render(truncateRight(leftPlain, m.width))
+	}
+
+	left := m.styles.Header.Render(leftPlain)
+	available := m.width - leftWidth - 1
+	rightPlain := truncateLeft(m.startPath, available)
+	if rightPlain == "" {
+		return left
+	}
+
+	gap := m.width - leftWidth - lipgloss.Width(rightPlain)
+	if gap < 0 {
+		gap = 0
+	}
+	return left + strings.Repeat(" ", gap) + m.styles.HeaderPath.Render(rightPlain)
+}
+
+func (m Model) renderTabs() string {
+	parts := make([]string, 0, len(m.catalog))
+	for i, descriptor := range m.catalog {
+		if i == m.active {
+			parts = append(parts, m.styles.TabActive.Render(descriptor.Title))
+			continue
+		}
+		parts = append(parts, m.styles.TabIdle.Render(descriptor.Title))
+	}
+
+	line := strings.Join(parts, m.styles.Separator.Render(" "))
+	if lipgloss.Width(line) <= m.width {
+		return line
+	}
+
+	if len(m.catalog) == 0 {
+		return ""
+	}
+	active := m.catalog[m.active]
+	compact := fmt.Sprintf("%s  %d/%d", active.Title, m.active+1, len(m.catalog))
+	if lipgloss.Width(compact) > m.width {
+		compact = truncateRight(compact, m.width)
+	}
+	return m.styles.TabActive.Render(compact)
+}
+
+func (m Model) renderContent(height int) string {
+	var content string
+	if m.showHelp {
+		content = m.renderHelp()
+	} else {
+		content = m.current().View(m.styles, maxInt(1, m.width-2), height)
+	}
+	return fitLines(content, height)
+}
+
+func (m Model) renderHelp() string {
+	lines := []string{
+		m.styles.Title.Render("Keyboard shortcuts"),
+		"",
+	}
+	for _, item := range navigationBindings {
+		lines = append(lines, "  "+
+			m.styles.HelpKey.Render(padRight(item.keys, 20))+" "+
+			m.styles.HelpDesc.Render(item.description))
+	}
+	lines = append(lines,
+		"",
+		m.styles.Muted.Render(truncateRight("Config: "+m.configPath, maxInt(1, m.width-2))),
+		m.styles.Muted.Render(truncateRight("Start path: "+m.startPath, maxInt(1, m.width-2))),
+	)
+	return strings.Join(lines, "\n")
+}
+
+func (m Model) renderFooter() string {
+	hints := "tab/1-5 screens  ? help  q quit"
+	if m.showHelp {
+		hints = "? / esc close help  q quit"
+	}
+	if lipgloss.Width(hints) > m.width {
+		hints = "? help  q quit"
+	}
+
+	if m.notice != "" {
+		available := m.width - lipgloss.Width(hints) - 2
+		if available > 8 {
+			return m.styles.Warning.Render(truncateRight(m.notice, available)) +
+				"  " + m.styles.Footer.Render(hints)
+		}
+	}
+
+	if lipgloss.Width(hints) > m.width {
+		hints = truncateRight(hints, m.width)
+	}
+	return m.styles.Footer.Render(hints)
+}
+
+func fitLines(content string, height int) string {
+	if height < 1 {
+		height = 1
+	}
+
+	lines := strings.Split(content, "\n")
+	if len(lines) > height {
+		lines = lines[:height]
+	}
+	for len(lines) < height {
+		lines = append(lines, "")
+	}
+
+	for i, line := range lines {
+		lines[i] = " " + line
+	}
+	return strings.Join(lines, "\n")
+}
+
+func truncateRight(text string, max int) string {
+	if max <= 0 {
+		return ""
+	}
+	runes := []rune(text)
+	if len(runes) <= max {
+		return text
+	}
+	if max == 1 {
+		return "…"
+	}
+	return string(runes[:max-1]) + "…"
+}
+
+func truncateLeft(text string, max int) string {
+	if max <= 0 {
+		return ""
+	}
+	runes := []rune(text)
+	if len(runes) <= max {
+		return text
+	}
+	if max == 1 {
+		return "…"
+	}
+	return "…" + string(runes[len(runes)-(max-1):])
+}
+
+func padRight(text string, width int) string {
+	if current := lipgloss.Width(text); current < width {
+		return text + strings.Repeat(" ", width-current)
+	}
+	return text
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}

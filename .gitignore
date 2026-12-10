@@ -34,3 +34,5 @@ go.work.sum
 # .vscode/
 
 tmp/
+/digo
+/digo.exe

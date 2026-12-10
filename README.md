@@ -25,7 +25,8 @@ and even function as a file explorer.
 
 </div>
 
-> **Status:** early development — v1 is being built now. See [Roadmap](#roadmap).
+> **Status:** early development — the project skeleton and TUI shell are in
+> place; feature screens are being built now. See [Roadmap](#roadmap).
 
 ## Features (v1)
 
@@ -66,16 +67,41 @@ and Windows on amd64 and arm64.
 ## Usage
 
 ```
-digo [path]     # open the Digo TUI at <path> (default: current directory)
-digo --version  # print the build stamp
+digo [path]              # open the Digo TUI at <path> (default: current directory)
+digo --config <file>     # use a specific TOML config file
+digo --version           # print the build stamp
 ```
 
-*(Keybinding reference and screenshots will land here with the first usable build.)*
+### Keys
+
+| Key | Action |
+| --- | --- |
+| `tab` / `shift+tab` | next / previous screen |
+| `1`–`5` | jump to a screen |
+| `?` / `esc` | toggle help |
+| `q` / `ctrl+c` | quit |
+
+Feature screens add vim-style movement as they land: `j` / `k` and the arrow
+keys to move, `enter` to open or confirm, and `h` / `l` to go back or forward.
+
+### Configuration
+
+Digo looks for `--config`, then `.digo.toml` in the start directory, then the
+user config directory. The schema, defaults, and precedence are documented in
+[docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+```toml
+start_screen = "explorer"
+
+[duplicates]
+strategy = "size-samples"
+sample_bytes = 4096
+```
 
 ## Roadmap
 
-- [ ] Project skeleton, build tooling, lint setup
-- [ ] TUI shell — screens, theme, keybindings
+- [x] Project skeleton, build tooling, lint setup
+- [x] TUI shell — screens, theme, keybindings
 - [ ] File explorer
 - [ ] Analysis engine (walker + filters)
 - [ ] Duplicate finder with configurable strategies
@@ -87,6 +113,20 @@ digo --version  # print the build stamp
 
 Tasks are tracked with [Tigo](https://github.com/MPCodeWriter21/tigo) in
 `.tigo/` — run `tigo -c list` to see the current work items.
+
+## Development
+
+```bash
+make build   # build ./digo
+make test    # go test -count=1 ./...
+make fmt     # gofmt -w .
+make vet     # go vet ./...
+make lint    # golangci-lint run
+make ci      # format check, vet, test, build
+```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the package layout and the
+screen router.
 
 ## Contributing
 

@@ -1,0 +1,70 @@
+# Configuration
+
+Digo reads TOML. Configuration is optional: missing files fall back to the
+built-in defaults, which are also the values shown below.
+
+## Discovery order
+
+1. The path passed with `--config`.
+2. `.digo.toml` in the start directory.
+3. `config.toml` inside the OS user-config directory under `digo/`:
+   - Linux: usually `~/.config/digo/config.toml`
+   - macOS: usually `~/Library/Application Support/digo/config.toml`
+   - Windows: usually `%AppData%\digo\config.toml`
+
+The first existing file is loaded. `--config` may point to a missing file; Digo
+then uses defaults and reports it, and a later save creates that file. The
+project-local file wins over the user file.
+
+## Schema
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `theme` | string | `"digo-dark"` | Named palette. Unknown names fall back to the default with a warning. |
+| `start_screen` | string | `"explorer"` | Tab opened at startup: `explorer`, `duplicates`, `temp`, `stats`, `settings`. |
+| `ui.show_hidden` | bool | `false` | Show hidden files in listings. |
+| `analysis.max_depth` | int | `0` | Directory recursion limit; `0` means unlimited. |
+| `analysis.workers` | int | `0` | Scan concurrency; `0` means one worker per CPU. |
+| `duplicates.strategy` | string | `"size-samples"` | `size-samples`, `full-hash`, `full-bytes`, or `name`. |
+| `duplicates.sample_bytes` | int | `4096` | Bytes sampled from the start and end of a file. |
+| `duplicates.min_size` | int | `1` | Files smaller than this are not duplicate candidates. |
+| `temp.use_builtin_patterns` | bool | `true` | Include the built-in temp and backup patterns. |
+| `delete.use_trash` | bool | `true` | Send deletions to the OS trash instead of deleting permanently. |
+
+## Example
+
+```toml
+theme = "digo-dark"
+start_screen = "explorer"
+
+[ui]
+show_hidden = false
+
+[analysis]
+max_depth = 0
+workers = 0
+
+[duplicates]
+strategy = "size-samples"
+sample_bytes = 4096
+min_size = 1
+
+[temp]
+use_builtin_patterns = true
+
+[delete]
+use_trash = true
+```
+
+## Behaviour
+
+- Unknown keys are rejected so typos do not silently fall back to defaults.
+- A partial file only overrides the keys it contains; the rest keep their
+  defaults.
+- Values owned by the UI (`theme`, `start_screen`) fall back to the default
+  with a footer warning instead of refusing to start.
+- Invalid values owned by config (`duplicates.strategy`, negative numbers,
+  empty strings) stop startup with a clear error.
+- Saves are atomic. The current saver writes the typed document, so comments
+  in a hand-edited file are not preserved; the settings screen milestone will
+  revisit that if round-tripping comments becomes important.
