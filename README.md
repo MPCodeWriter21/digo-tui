@@ -33,11 +33,20 @@ and even function as a file explorer.
 - **File explorer** — browse, sort, and inspect the filesystem inside your
   terminal.
 - **Duplicate finder** — configurable strategies: size + first/last-KB
-  samples (default), full hash, full-bytes comparison, name-based matching.
+  samples (default), full hash, full-bytes comparison, exact-name matching,
+  and media-title matching (normalized, optional fuzzy) for the same video or
+  audio at different qualities or encodings.
 - **Temp/useless file finder** — built-in and custom patterns, empty files
   and directories, broken symlinks.
 - **File-type statistics** — percentage breakdowns by count and size.
 - **Filters** — include/exclude rules applied before *and* after analysis.
+- **Batch rename and move** — regex or simple rename transforms, ordered move
+  rules with destination templates, previews, dry runs, collision policies,
+  and undo.
+- **File info panel** — metadata, MIME and format sniffing, media details, and
+  on-demand hashes.
+- **Hardware inventory** — host, CPU, memory, GPUs, disks and volumes, and
+  network interfaces.
 - **Safe deletion** — files go to the OS trash (Recycle Bin on Windows,
   Finder trash on macOS, freedesktop trash on Linux); permanent deletion is
   opt-in and always confirmed.
@@ -105,9 +114,13 @@ sample_bytes = 4096
 - [ ] File explorer
 - [ ] Analysis engine (walker + filters)
 - [ ] Duplicate finder with configurable strategies
+- [ ] Media-title duplicate matching (normalized + optional fuzzy)
 - [ ] Temp/useless-file finder
 - [ ] File-type percentages
 - [ ] Config file (TOML) + settings screen
+- [ ] Batch rename and move with pattern rules
+- [ ] Deep file info panel
+- [ ] Full hardware inventory screen
 - [ ] Trash-safe deletion on all platforms
 - [ ] v1.0.0 release binaries (GoReleaser)
 
