@@ -81,6 +81,15 @@ func Run(opts Options) error {
 		savedConfig = next
 		return nil
 	}
+	saveShowHidden := func(showHidden bool) error {
+		next := savedConfig
+		next.UI.ShowHidden = showHidden
+		if err := config.Save(location.WritePath, next); err != nil {
+			return err
+		}
+		savedConfig = next
+		return nil
+	}
 
 	model := ui.New(ui.Options{
 		StartPath:   startPath,
@@ -89,6 +98,11 @@ func Run(opts Options) error {
 		Styles:      theme.NewStyles(palette),
 		StartScreen: startScreen,
 		Notice:      strings.Join(notices, "; "),
+		Explorer: screens.ExplorerOptions{
+			Root:           startPath,
+			ShowHidden:     cfg.UI.ShowHidden,
+			SaveShowHidden: saveShowHidden,
+		},
 		Duplicates: screens.DuplicateOptions{
 			Root:        startPath,
 			Strategy:    duplicateStrategy,

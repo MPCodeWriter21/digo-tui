@@ -1,0 +1,565 @@
+package screens
+
+import (
+	"context"
+	"fmt"
+	"os/exec"
+	"runtime"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
+	"github.com/MPCodeWriter21/digo-tui/internal/trash"
+	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
+)
+
+// ExplorerOptions configure the Explorer screen.
+type ExplorerOptions struct {
+	Root           string
+	ShowHidden     bool
+	SaveShowHidden func(bool) error
+}
+
+type explorerState struct {
+	options ExplorerOptions
+
+	cwd      string
+	entries  []explorer.Entry
+	cursor   int
+	offset   int
+	selected map[string]struct{}
+	sort     explorer.SortField
+	reverse  bool
+
+	showHidden bool
+	status     string
+	err        error
+
+	dialog   *deleteDialog
+	deleting bool
+}
+
+// FileExplorer is the interactive file explorer.
+type FileExplorer struct {
+	state *explorerState
+}
+
+// NewExplorer builds the Explorer screen and lists the start directory.
+func NewExplorer(options ExplorerOptions) Screen {
+	state := &explorerState{
+		options:    options,
+		cwd:        options.Root,
+		selected:   make(map[string]struct{}),
+		sort:       explorer.SortName,
+		showHidden: options.ShowHidden,
+	}
+	if err := state.load(options.Root); err != nil {
+		state.err = err
+		state.status = "Cannot read " + options.Root + ": " + err.Error()
+	}
+	return FileExplorer{state: state}
+}
+
+// Init implements Screen.
+func (e FileExplorer) Init() tea.Cmd { return nil }
+
+// CapturesTextInput reports whether the delete dialog is open.
+func (e FileExplorer) CapturesTextInput() bool {
+	return e.state != nil && e.state.dialog != nil
+}
+
+// Update implements Screen.
+func (e FileExplorer) Update(msg tea.Msg) (Screen, tea.Cmd) {
+	if event, ok := msg.(deleteDoneEvent); ok {
+		if event.owner == Explorer {
+			e.state.finishDelete(event)
+		}
+		return e, nil
+	}
+
+	key, ok := msg.(tea.KeyMsg)
+	if !ok {
+		return e, nil
+	}
+	return e.handleKey(key)
+}
+
+func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
+	state := e.state
+	if state.deleting {
+		state.status = "Deletion is in progress..."
+		return e, nil
+	}
+	if state.dialog != nil {
+		switch state.dialog.handleKey(key) {
+		case deleteActionCancel:
+			state.dialog = nil
+			state.status = "Deletion cancelled."
+		case deleteActionConfirm:
+			return e.confirmDelete()
+		}
+		return e, nil
+	}
+
+	switch key.String() {
+	case "up", "k":
+		state.move(-1)
+	case "down", "j":
+		state.move(1)
+	case "home", "g":
+		state.cursor = 0
+	case "end", "G":
+		if len(state.entries) > 0 {
+			state.cursor = len(state.entries) - 1
+		}
+	case "enter":
+		return e.activate()
+	case "right", "l":
+		if entry, ok := state.current(); ok && entry.IsDir {
+			state.navigate(entry.Path)
+		} else if ok {
+			state.status = entry.Name + " is not a directory."
+		}
+	case "left", "h", "backspace":
+		if parent, ok := explorer.Parent(state.cwd); ok {
+			state.navigate(parent)
+		} else {
+			state.status = "Already at the filesystem root."
+		}
+	case " ":
+		state.toggleSelection()
+	case "d", "delete":
+		return e.openDeleteDialog()
+	case ".", "H":
+		state.toggleHidden()
+	case "s":
+		state.sort = state.sort.Next()
+		state.sortEntries()
+		state.status = fmt.Sprintf("Sorted by %s (%s).", state.sort.Label(), state.directionLabel())
+	case "S":
+		state.reverse = !state.reverse
+		state.sortEntries()
+		state.status = fmt.Sprintf("Sorted by %s (%s).", state.sort.Label(), state.directionLabel())
+	case "r":
+		state.refresh()
+	}
+	return e, nil
+}
+
+func (e FileExplorer) activate() (Screen, tea.Cmd) {
+	state := e.state
+	entry, ok := state.current()
+	if !ok {
+		return e, nil
+	}
+	if entry.IsDir {
+		state.navigate(entry.Path)
+		return e, nil
+	}
+
+	if err := openExternal(entry.Path); err != nil {
+		state.err = err
+		state.status = "Could not open " + entry.Name + ": " + err.Error()
+		return e, nil
+	}
+	state.err = nil
+	state.status = "Opened " + entry.Name + "."
+	return e, nil
+}
+
+func (e FileExplorer) openDeleteDialog() (Screen, tea.Cmd) {
+	state := e.state
+	paths, bytes := state.deleteTargets()
+	if len(paths) == 0 {
+		state.status = "Nothing to delete."
+		return e, nil
+	}
+	state.dialog = newDeleteDialog(paths, bytes)
+	return e, nil
+}
+
+func (e FileExplorer) confirmDelete() (Screen, tea.Cmd) {
+	state := e.state
+	dialog := state.dialog
+	state.dialog = nil
+	state.deleting = true
+
+	paths := append([]string(nil), dialog.paths...)
+	mode := dialog.mode
+	state.status = fmt.Sprintf("Removing %d entries...", len(paths))
+
+	return e, func() tea.Msg {
+		result, err := trash.Delete(context.Background(), paths, mode)
+		return deleteDoneEvent{owner: Explorer, result: result, err: err, mode: mode}
+	}
+}
+
+func (s *explorerState) load(dir string) error {
+	entries, err := explorer.ReadDir(dir, s.showHidden)
+	if err != nil {
+		return err
+	}
+	s.cwd = dir
+	s.entries = entries
+	s.cursor = 0
+	s.offset = 0
+	s.selected = make(map[string]struct{})
+	s.err = nil
+	s.sortEntries()
+	return nil
+}
+
+func (s *explorerState) navigate(dir string) {
+	if err := s.load(dir); err != nil {
+		s.err = err
+		s.status = "Cannot open " + dir + ": " + err.Error()
+		return
+	}
+	s.status = fmt.Sprintf("%d entries.", len(s.entries))
+}
+
+func (s *explorerState) refresh() {
+	if err := s.load(s.cwd); err != nil {
+		s.err = err
+		s.status = "Cannot refresh " + s.cwd + ": " + err.Error()
+		return
+	}
+	s.status = fmt.Sprintf("%d entries.", len(s.entries))
+}
+
+func (s *explorerState) sortEntries() {
+	explorer.Sort(s.entries, s.sort, s.reverse)
+}
+
+func (s *explorerState) directionLabel() string {
+	if s.reverse {
+		return "descending"
+	}
+	return "ascending"
+}
+
+func (s *explorerState) current() (explorer.Entry, bool) {
+	if s.cursor < 0 || s.cursor >= len(s.entries) {
+		return explorer.Entry{}, false
+	}
+	return s.entries[s.cursor], true
+}
+
+func (s *explorerState) move(delta int) {
+	if len(s.entries) == 0 {
+		return
+	}
+	s.cursor += delta
+	if s.cursor < 0 {
+		s.cursor = 0
+	}
+	if s.cursor >= len(s.entries) {
+		s.cursor = len(s.entries) - 1
+	}
+}
+
+func (s *explorerState) toggleSelection() {
+	entry, ok := s.current()
+	if !ok {
+		return
+	}
+	if _, exists := s.selected[entry.Path]; exists {
+		delete(s.selected, entry.Path)
+		return
+	}
+	s.selected[entry.Path] = struct{}{}
+}
+
+func (s *explorerState) deleteTargets() ([]string, int64) {
+	if len(s.selected) > 0 {
+		paths := make([]string, 0, len(s.selected))
+		var bytes int64
+		for _, entry := range s.entries {
+			if _, ok := s.selected[entry.Path]; !ok {
+				continue
+			}
+			paths = append(paths, entry.Path)
+			if !entry.IsDir {
+				bytes += entry.Size
+			}
+		}
+		return paths, bytes
+	}
+
+	entry, ok := s.current()
+	if !ok {
+		return nil, 0
+	}
+	if entry.IsDir {
+		return []string{entry.Path}, 0
+	}
+	return []string{entry.Path}, entry.Size
+}
+
+func (s *explorerState) toggleHidden() {
+	s.showHidden = !s.showHidden
+	if err := s.load(s.cwd); err != nil {
+		s.err = err
+		s.status = "Cannot reload " + s.cwd + ": " + err.Error()
+		return
+	}
+
+	status := "Hidden files are shown."
+	if !s.showHidden {
+		status = "Hidden files are hidden."
+	}
+	if s.options.SaveShowHidden != nil {
+		if err := s.options.SaveShowHidden(s.showHidden); err != nil {
+			status += " Could not save the config: " + err.Error()
+		} else {
+			status += " Saved to the config."
+		}
+	}
+	s.status = status
+}
+
+func (s *explorerState) finishDelete(event deleteDoneEvent) {
+	s.deleting = false
+
+	removed := make(map[string]struct{}, len(event.result.Succeeded))
+	var removedBytes int64
+	for _, path := range event.result.Succeeded {
+		removed[path] = struct{}{}
+		delete(s.selected, path)
+	}
+	kept := s.entries[:0]
+	for _, entry := range s.entries {
+		if _, ok := removed[entry.Path]; ok {
+			if !entry.IsDir {
+				removedBytes += entry.Size
+			}
+			continue
+		}
+		kept = append(kept, entry)
+	}
+	s.entries = kept
+	if s.cursor >= len(s.entries) {
+		s.cursor = maxInt(0, len(s.entries)-1)
+	}
+
+	action := "Moved"
+	if event.mode == trash.ModePermanent {
+		action = "Permanently deleted"
+	}
+	noun := "entries"
+	if len(removed) == 1 {
+		noun = "entry"
+	}
+	status := fmt.Sprintf("%s %d %s (%s).", action, len(removed), noun, humanBytes(removedBytes))
+	if len(event.result.Failed) > 0 {
+		status += fmt.Sprintf(" %d failed: %s", len(event.result.Failed), summarizeFailure(event.result.Failed[0]))
+	}
+	s.err = nil
+	if event.err != nil {
+		status = "Deletion stopped: " + event.err.Error()
+		if len(removed) > 0 {
+			status += fmt.Sprintf(" %d entries were removed.", len(removed))
+		}
+		s.err = event.err
+	} else if len(removed) == 0 && len(event.result.Failed) > 0 {
+		s.err = event.result.Failed[0]
+	}
+	s.status = status
+}
+
+// View implements Screen.
+func (e FileExplorer) View(styles theme.Styles, width, height int) string {
+	width = clampWidth(width)
+	state := e.state
+	if state.dialog != nil {
+		return state.dialog.view(styles, width, height, state.cwd)
+	}
+
+	lines := []string{
+		styles.Title.Render("Explorer"),
+		styles.Muted.Render(truncatePlain(fmt.Sprintf("Path: %s  Sort: %s %s  Hidden: %s",
+			state.cwd, state.sort.Label(), state.directionLabel(), onOff(state.showHidden)), width)),
+	}
+	statusStyle := styles.Body
+	if state.err != nil {
+		statusStyle = styles.Error
+	}
+	lines = append(lines, statusStyle.Render(truncatePlain(state.statusLine(), width)), "")
+
+	listHeight := height - len(lines) - 1
+	if listHeight < 1 {
+		listHeight = 1
+	}
+	if len(state.entries) == 0 {
+		message := "Empty directory."
+		if state.err != nil {
+			message = "The directory could not be loaded."
+		}
+		lines = append(lines, styles.Muted.Render(message))
+	} else {
+		state.ensureVisible(listHeight)
+		lines = append(lines, e.renderEntries(styles, width, listHeight)...)
+	}
+
+	lines = append(lines, styles.Muted.Render(truncatePlain(state.footerText(), width)))
+	if len(lines) > height {
+		lines = lines[:maxInt(1, height)]
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (s *explorerState) statusLine() string {
+	if s.status != "" {
+		return s.status
+	}
+	return "Enter opens a directory or file; h goes to the parent."
+}
+
+func (e FileExplorer) renderEntries(styles theme.Styles, width, listHeight int) []string {
+	state := e.state
+	end := state.offset + listHeight
+	if end > len(state.entries) {
+		end = len(state.entries)
+	}
+
+	lines := make([]string, 0, listHeight)
+	for index := state.offset; index < end; index++ {
+		lines = append(lines, state.renderEntry(styles, width, index))
+	}
+	return lines
+}
+
+func (s *explorerState) renderEntry(styles theme.Styles, width, index int) string {
+	entry := s.entries[index]
+	prefix := "  "
+	if index == s.cursor {
+		prefix = styles.Accent.Render(">") + " "
+	}
+	marker := "[ ] "
+	if _, ok := s.selected[entry.Path]; ok {
+		marker = styles.Success.Render("[x] ")
+	}
+
+	showSize := width >= 30
+	showType := width >= 48
+	showTime := width >= 66
+	sizeWidth := 9
+	fixed := 6
+	if showSize {
+		fixed += sizeWidth
+	}
+	if showType {
+		fixed += 7
+	}
+	if showTime {
+		fixed += 17
+	}
+	nameWidth := width - fixed
+	if nameWidth < 4 {
+		nameWidth = 4
+	}
+
+	name := entry.Name
+	if entry.IsDir {
+		name += "/"
+	}
+	nameStyle := styles.Body
+	if entry.IsDir {
+		nameStyle = styles.Accent
+	}
+	if entry.Broken {
+		nameStyle = styles.Warning
+	}
+
+	builder := strings.Builder{}
+	builder.WriteString(prefix)
+	builder.WriteString(marker)
+	displayName := truncatePlain(name, nameWidth)
+	builder.WriteString(nameStyle.Render(displayName))
+	builder.WriteString(strings.Repeat(" ", maxInt(0, nameWidth-len([]rune(displayName)))))
+	if showSize {
+		builder.WriteString(styles.Muted.Render(padLeft(sizeLabel(entry), sizeWidth)))
+	}
+	if showType {
+		builder.WriteString(" ")
+		builder.WriteString(styles.Muted.Render(padRight(explorer.TypeLabel(entry), 6)))
+	}
+	if showTime {
+		builder.WriteString(" ")
+		builder.WriteString(styles.Muted.Render(entry.ModTime.Format("2006-01-02 15:04")))
+	}
+	return builder.String()
+}
+
+func (s *explorerState) ensureVisible(listHeight int) {
+	if s.cursor < s.offset {
+		s.offset = s.cursor
+	}
+	if s.cursor >= s.offset+listHeight {
+		s.offset = s.cursor - listHeight + 1
+	}
+	maxOffset := len(s.entries) - listHeight
+	if maxOffset < 0 {
+		maxOffset = 0
+	}
+	if s.offset > maxOffset {
+		s.offset = maxOffset
+	}
+	if s.offset < 0 {
+		s.offset = 0
+	}
+}
+
+func (s *explorerState) footerText() string {
+	if s.deleting {
+		return "Deletion in progress..."
+	}
+	hints := "enter open  h parent  j/k move  space select  d delete  . hidden  s sort  S direction  r reload"
+	if len(s.selected) > 0 {
+		hints += fmt.Sprintf("  selected: %d", len(s.selected))
+	}
+	return hints
+}
+
+func sizeLabel(entry explorer.Entry) string {
+	if entry.IsDir {
+		return "-"
+	}
+	return humanBytes(entry.Size)
+}
+
+func onOff(value bool) string {
+	if value {
+		return "on"
+	}
+	return "off"
+}
+
+func padLeft(text string, width int) string {
+	if len(text) >= width {
+		return text
+	}
+	return strings.Repeat(" ", width-len(text)) + text
+}
+
+func padRight(text string, width int) string {
+	if len(text) >= width {
+		return text
+	}
+	return text + strings.Repeat(" ", width-len(text))
+}
+
+// openExternal hands a file to the desktop's default application.
+func openExternal(path string) error {
+	var command *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		command = exec.Command("cmd", "/c", "start", "", path)
+	case "darwin":
+		command = exec.Command("open", path)
+	default:
+		command = exec.Command("xdg-open", path)
+	}
+	return command.Start()
+}

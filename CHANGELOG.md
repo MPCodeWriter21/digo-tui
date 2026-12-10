@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Duplicates screen with on-demand scans, live progress, group navigation, and
   selection. Press `m` to change the minimum file size; the value is saved to
   the config file and filters current groups immediately.
+- File explorer with size, modified time, and type columns, name/size/modified
+  sorting, hidden-file toggle saved to the config, parent navigation, external
+  file opening, selection, and confirmed trash/permanent deletion.
 - Trash package: freedesktop.org trash on Linux, Finder trash on macOS, and the
   Recycle Bin on Windows, with a verified copy fallback across filesystems.
 - Deletion from the Duplicates screen: trash by default, permanent deletion

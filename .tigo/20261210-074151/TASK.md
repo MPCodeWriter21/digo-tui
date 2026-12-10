@@ -1,6 +1,6 @@
 # Implement file explorer screen
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 85
 - TAGS: explorer, ui
 
