@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -50,11 +52,16 @@ type deleteDoneEvent struct {
 	mode   trash.Mode
 }
 
+// duplicateTickMsg keeps the spinner and indeterminate bar moving between
+// engine progress snapshots.
+type duplicateTickMsg struct{}
+
 type duplicateState struct {
 	options DuplicateOptions
-	events  chan duplicateEvent
+	events  chan tea.Msg
 
 	running  bool
+	spinner  int
 	cancel   context.CancelFunc
 	progress analyzer.DuplicateProgress
 	result   analyzer.DuplicateResult
@@ -85,7 +92,7 @@ func NewDuplicates(options DuplicateOptions) Screen {
 	}
 	return DuplicateFinder{state: &duplicateState{
 		options:  options,
-		events:   make(chan duplicateEvent, 32),
+		events:   make(chan tea.Msg, 32),
 		selected: make(map[string]struct{}),
 	}}
 }
@@ -104,6 +111,13 @@ func (d DuplicateFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
 	}
 	if event, ok := msg.(deleteDoneEvent); ok {
 		d.state.finishDelete(event)
+		return d, nil
+	}
+	if _, ok := msg.(duplicateTickMsg); ok {
+		d.state.spinner++
+		if d.state.running {
+			return d, waitForDuplicateEvent(d.state.events)
+		}
 		return d, nil
 	}
 
@@ -256,11 +270,32 @@ func (d DuplicateFinder) startScan() tea.Cmd {
 	state.offset = 0
 	state.selected = make(map[string]struct{})
 	state.progress = analyzer.DuplicateProgress{Phase: analyzer.DuplicateScanning}
-	state.status = "Starting scan..."
+	state.spinner = 0
+	state.status = ""
 
 	options := state.options
 	events := state.events
+	done := make(chan struct{})
 	go func() {
+		ticker := time.NewTicker(120 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-done:
+				return
+			case <-ticker.C:
+				select {
+				case events <- duplicateTickMsg{}:
+				default:
+				}
+			}
+		}
+	}()
+
+	go func() {
+		defer close(done)
 		result, err := analyzer.FindDuplicates(ctx, analyzer.DuplicateOptions{
 			Root:       options.Root,
 			Strategy:   options.Strategy,
@@ -282,7 +317,7 @@ func (d DuplicateFinder) startScan() tea.Cmd {
 	return waitForDuplicateEvent(events)
 }
 
-func waitForDuplicateEvent(events <-chan duplicateEvent) tea.Cmd {
+func waitForDuplicateEvent(events <-chan tea.Msg) tea.Cmd {
 	return func() tea.Msg {
 		return <-events
 	}
@@ -291,7 +326,7 @@ func waitForDuplicateEvent(events <-chan duplicateEvent) tea.Cmd {
 func (s *duplicateState) apply(event duplicateEvent) {
 	if event.progress != nil {
 		s.progress = *event.progress
-		s.status = formatDuplicateProgress(s.progress)
+		s.status = ""
 		return
 	}
 	if event.result == nil {
@@ -493,7 +528,7 @@ func (d DuplicateFinder) View(styles theme.Styles, width, height int) string {
 	if state.err != nil {
 		statusStyle = styles.Error
 	}
-	lines = append(lines, statusStyle.Render(truncatePlain(state.statusLine(), width)), "")
+	lines = append(lines, statusStyle.Render(truncatePlain(state.statusText(width), width)), "")
 
 	if len(state.rows) == 0 {
 		lines = append(lines, d.emptyLines(styles, width)...)
@@ -570,7 +605,7 @@ func (d DuplicateFinder) renderDeleteDialog(styles theme.Styles, width, height i
 
 func (d DuplicateFinder) emptyLines(styles theme.Styles, width int) []string {
 	if d.state.running {
-		return []string{styles.Muted.Render("Scanning the selected path...")}
+		return nil
 	}
 	if d.state.err != nil {
 		return []string{styles.Error.Render(truncatePlain("Scan failed: "+d.state.err.Error(), width))}
@@ -640,11 +675,93 @@ func (s *duplicateState) ensureVisible(listHeight int) {
 	}
 }
 
-func (s *duplicateState) statusLine() string {
+var duplicateSpinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+func (s *duplicateState) statusText(width int) string {
+	if s.running {
+		frame := duplicateSpinner[s.spinner%len(duplicateSpinner)]
+		barWidth := 20
+		if width < 64 {
+			barWidth = 10
+		}
+
+		switch s.progress.Phase {
+		case analyzer.DuplicateScanning:
+			return fmt.Sprintf("%s Scanning %s entries · %s seen · %s",
+				frame, formatCount(s.progress.Scanned), humanBytes(s.progress.Bytes), indeterminateBar(s.spinner, barWidth))
+		case analyzer.DuplicatePreparing:
+			bar, percent := progressBar(s.progress.Processed, s.progress.Candidates, barWidth)
+			return fmt.Sprintf("%s Preparing %s %3d%% · %s/%s files",
+				frame, bar, percent, formatCount(s.progress.Processed), formatCount(s.progress.Candidates))
+		case analyzer.DuplicateComparing:
+			bar, percent := progressBar(s.progress.Processed, s.progress.Candidates, barWidth)
+			return fmt.Sprintf("%s Comparing %s %3d%% · %s/%s files · %s processed",
+				frame, bar, percent, formatCount(s.progress.Processed), formatCount(s.progress.Candidates), humanBytes(s.progress.ProcessedBytes))
+		default:
+			return frame + " Scanning..."
+		}
+	}
 	if s.status != "" {
 		return s.status
 	}
 	return "Ready."
+}
+
+func formatCount(value int64) string {
+	digits := strconv.FormatInt(value, 10)
+	sign := ""
+	if strings.HasPrefix(digits, "-") {
+		sign = "-"
+		digits = digits[1:]
+	}
+	var builder strings.Builder
+	builder.WriteString(sign)
+	for index, digit := range digits {
+		if index > 0 && (len(digits)-index)%3 == 0 {
+			builder.WriteByte(',')
+		}
+		builder.WriteRune(digit)
+	}
+	return builder.String()
+}
+
+func progressBar(done, total int64, width int) (string, int) {
+	if width < 5 {
+		width = 5
+	}
+	if total <= 0 {
+		return "[" + strings.Repeat("░", width) + "]", 0
+	}
+	percent := int(float64(done)*100/float64(total) + 0.5)
+	if percent < 0 {
+		percent = 0
+	}
+	if percent > 100 {
+		percent = 100
+	}
+	filled := percent * width / 100
+	if done > 0 && filled == 0 {
+		filled = 1
+	}
+	if filled > width {
+		filled = width
+	}
+	return "[" + strings.Repeat("█", filled) + strings.Repeat("░", width-filled) + "]", percent
+}
+
+func indeterminateBar(frame, width int) string {
+	if width < 5 {
+		width = 5
+	}
+	cells := make([]rune, width)
+	for index := range cells {
+		cells[index] = '░'
+	}
+	position := frame % width
+	for offset := 0; offset < 3 && offset < width; offset++ {
+		cells[(position+offset)%width] = '█'
+	}
+	return "[" + string(cells) + "]"
 }
 
 func (s *duplicateState) footerText() string {
@@ -673,17 +790,6 @@ func (s *duplicateState) selectionTotals() (int, int64) {
 		}
 	}
 	return count, bytes
-}
-
-func formatDuplicateProgress(progress analyzer.DuplicateProgress) string {
-	switch progress.Phase {
-	case analyzer.DuplicateScanning:
-		return fmt.Sprintf("Scanning: %d entries, %s seen, %d errors", progress.Scanned, humanBytes(progress.Bytes), progress.Errors)
-	case analyzer.DuplicateComparing:
-		return fmt.Sprintf("Comparing: %d/%d files, %d errors", progress.Processed, progress.Candidates, progress.Errors)
-	default:
-		return "Scanning..."
-	}
 }
 
 func formatDuplicateResult(result analyzer.DuplicateResult, err error) string {
