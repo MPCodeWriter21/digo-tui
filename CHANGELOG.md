@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `q`/Ctrl+C to quit.
 - TOML configuration loading with defaults, validation, atomic saves, and
   project-local (`.digo.toml`) and user-config discovery.
+- Parallel analysis walker with configurable workers, depth limits,
+  cancellation, throttled progress, collected path errors, and symlink
+  recording with optional loop-safe following.
+- Reusable include/exclude filter engine with doublestar globs, extension,
+  size, and age rules for pre- and post-analysis filtering.
 - `digo [path]`, `--version` build stamp, and `--config` override.
 - Makefile targets and GitHub Actions CI for formatting, vetting, tests, and
   cross-platform builds.
