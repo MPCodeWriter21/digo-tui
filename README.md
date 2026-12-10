@@ -35,7 +35,8 @@ and even function as a file explorer.
 - **Duplicate finder** — configurable strategies: size + first/last-KB
   samples (default), full hash, full-bytes comparison, exact-name matching,
   and media-title matching (normalized, optional fuzzy) for the same video or
-  audio at different qualities or encodings.
+  audio at different qualities or encodings. A minimum file size skips tiny
+  files before they are scanned.
 - **Temp/useless file finder** — built-in and custom patterns, empty files
   and directories, broken symlinks.
 - **File-type statistics** — percentage breakdowns by count and size.
@@ -105,6 +106,7 @@ start_screen = "explorer"
 [duplicates]
 strategy = "size-samples"
 sample_bytes = 4096
+min_size = 4096
 ```
 
 ## Roadmap

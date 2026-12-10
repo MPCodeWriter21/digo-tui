@@ -27,7 +27,7 @@ project-local file wins over the user file.
 | `analysis.workers` | int | `0` | Scan concurrency; `0` means one worker per CPU. |
 | `duplicates.strategy` | string | `"size-samples"` | `size-samples`, `full-hash`, `full-bytes`, or `name`. |
 | `duplicates.sample_bytes` | int | `4096` | Bytes sampled from the start and end of a file. |
-| `duplicates.min_size` | int | `1` | Files smaller than this are not duplicate candidates. |
+| `duplicates.min_size` | int | `4096` | Files smaller than this are skipped by the walker and never compared. |
 | `temp.use_builtin_patterns` | bool | `true` | Include the built-in temp and backup patterns. |
 | `delete.use_trash` | bool | `true` | Send deletions to the OS trash instead of deleting permanently. |
 
@@ -47,7 +47,7 @@ workers = 0
 [duplicates]
 strategy = "size-samples"
 sample_bytes = 4096
-min_size = 1
+min_size = 4096
 
 [temp]
 use_builtin_patterns = true
@@ -68,3 +68,6 @@ use_trash = true
 - Saves are atomic. The current saver writes the typed document, so comments
   in a hand-edited file are not preserved; the settings screen milestone will
   revisit that if round-tripping comments becomes important.
+- The Duplicates screen saves `duplicates.min_size` immediately when you press
+  `m` and apply a value. The write targets the config file the app loaded
+  (`WritePath`), creating it when it does not exist.
