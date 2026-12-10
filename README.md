@@ -112,7 +112,7 @@ sample_bytes = 4096
 - [x] Project skeleton, build tooling, lint setup
 - [x] TUI shell — screens, theme, keybindings
 - [ ] File explorer
-- [ ] Analysis engine (walker + filters)
+- [x] Analysis engine (walker + filters)
 - [ ] Duplicate finder with configurable strategies
 - [ ] Media-title duplicate matching (normalized + optional fuzzy)
 - [ ] Temp/useless-file finder

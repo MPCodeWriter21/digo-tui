@@ -24,11 +24,17 @@ not read configuration files, and the config package does not import the UI.
 | `internal/ui/screens` | Tab catalogue and the `Screen` interface. |
 | `internal/ui/theme` | Named palettes and the styles derived from them. |
 | `internal/config` | TOML schema, defaults, validation, discovery, save. |
+| `internal/analyzer` | Parallel walker, entry model, progress, and results. |
+| `internal/filters` | Include/exclude rules by glob, extension, size, and age. |
 | `internal/platform` | OS path helpers (`~` expansion, user config dir). |
 | `internal/version` | Build-stamp formatting. |
 
-Feature packages (`internal/explorer`, `internal/analyzer`, `internal/filters`,
-`internal/trash`) will sit behind the same `Screen` interface.
+Feature packages (`internal/explorer`, `internal/trash`) will sit behind the
+same `Screen` interface. `internal/analyzer` and `internal/filters` are headless
+and feed those screens.
+
+The analysis engine and its filter semantics are documented in
+[ANALYSIS.md](ANALYSIS.md).
 
 ## Screen router
 
@@ -84,6 +90,7 @@ date. `go run` and plain `go build` keep the `dev` defaults.
 ## Testing
 
 The unit tests cover config discovery, overlay, validation, and round trips;
-path expansion; version formatting; theme lookup; screen parsing; and the tab
-router, help toggle, and view sizing. Rendering snapshots are intentionally
-omitted until the feature screens settle.
+path expansion; version formatting; theme lookup; screen parsing; the tab
+router, help toggle, and view sizing; parallel walking, depth limits,
+cancellation, symlinks, progress, and filter matching. Rendering snapshots are
+intentionally omitted until the feature screens settle.
