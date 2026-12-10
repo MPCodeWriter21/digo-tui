@@ -8,11 +8,12 @@ walk should keep.
 
 ```go
 result, err := analyzer.Walk(ctx, analyzer.Options{
-	Root:     "/some/directory",
-	Workers:  8,        // 0 = one per CPU, capped at 256
-	MaxDepth: 0,        // 0 = unlimited
-	Filters:  set,
-	Progress: onProgress,
+	Root:        "/some/directory",
+	Workers:     8,        // 0 = one per CPU, capped at 256
+	MaxDepth:    0,        // 0 = unlimited
+	MinFileSize: 0,        // 0 = emit every file
+	Filters:     set,
+	Progress:    onProgress,
 	Visit: func(entry analyzer.Entry) error {
 		// called from one goroutine, in arrival order
 		return nil
@@ -25,6 +26,9 @@ Semantics:
 - `Root` must be an existing directory. The root itself is not emitted.
 - `MaxDepth` counts levels below the root. `MaxDepth = 1` emits the root's
   children but does not descend into child directories.
+- `MinFileSize` skips regular files below the threshold before `Visit`, so they
+  are not emitted, counted in `Result.Files`, or included in `Result.Bytes`.
+  Directories and symlinks are still emitted.
 - Workers read directories in parallel. Entries arrive unordered; callers sort
   or group them.
 - `Visit` is called serially, so it needs no locking. A visitor error stops the
@@ -93,8 +97,10 @@ totals, the error count, and the most recent path.
 
 Size-samples reads the whole file when it is at most twice the sample size, so
 small files never produce false matches from an overlapping or missing sample.
-The default sample is 4 KiB per end and the default minimum file size is 1 byte.
-`min_size = 0` includes empty files, which all match each other by content.
+The default sample is 4 KiB per end and the default minimum file size is 4 KiB.
+Files below the minimum are skipped by the walker, so they are not counted,
+hashed, or compared. `min_size = 0` includes empty files, which all match each
+other by content.
 
 Rules that apply to every strategy:
 
@@ -117,6 +123,9 @@ Rules that apply to every strategy:
   indeterminate bar.
 
 The Duplicates screen starts scans on demand (`enter` or `s`), shows live
-progress, lists groups, and tracks selections. Selected files can be moved to
-the OS trash or permanently deleted through the confirmation dialog; see
-[DELETION.md](DELETION.md).
+progress, lists groups, and tracks selections. Press `m` to change the minimum
+size; accepted forms include bytes, `4k`, `1.5 MiB`, and `2G`. The change is
+saved to the loaded config file and filters the current groups immediately.
+Files below the minimum are skipped by the walker on the next scan. Selected
+files can be moved to the OS trash or permanently deleted through the
+confirmation dialog; see [DELETION.md](DELETION.md).

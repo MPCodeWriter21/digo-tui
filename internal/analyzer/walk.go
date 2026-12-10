@@ -37,6 +37,9 @@ func Walk(ctx context.Context, opts Options) (Result, error) {
 	if opts.MaxDepth < 0 {
 		return result, errors.New("max depth must be zero or greater")
 	}
+	if opts.MinFileSize < 0 {
+		return result, errors.New("minimum file size must be zero or greater")
+	}
 
 	root, err := filepath.Abs(opts.Root)
 	if err != nil {
@@ -297,6 +300,9 @@ func (w *walker) processDir(ctx context.Context, task dirTask, queue *dirQueue, 
 		}
 
 		if !w.options.Filters.Allows(target) {
+			continue
+		}
+		if entry.Kind == KindFile && entry.Size < w.options.MinFileSize {
 			continue
 		}
 		if !w.send(ctx, messages, &entry) {

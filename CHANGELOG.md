@@ -27,7 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   strategies, hard-link alias handling, grouped wasted-space totals, and
   cancellable scans with throttled progress.
 - Duplicates screen with on-demand scans, live progress, group navigation, and
-  selection.
+  selection. Press `m` to change the minimum file size; the value is saved to
+  the config file and filters current groups immediately.
 - Trash package: freedesktop.org trash on Linux, Finder trash on macOS, and the
   Recycle Bin on Windows, with a verified copy fallback across filesystems.
 - Deletion from the Duplicates screen: trash by default, permanent deletion
@@ -38,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The default duplicate minimum file size is now 4 KiB. The walker skips
+  smaller files entirely, and the Duplicates screen can change the value with
+  `m` without editing the config by hand.
 - Duplicate scans now report preparation and comparison progress with processed
   file counts, processed bytes, a spinner, and progress bars. The static
   scanning notice no longer replaces live status.

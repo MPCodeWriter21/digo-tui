@@ -43,6 +43,38 @@ func relPaths(entries []Entry) []string {
 	return paths
 }
 
+func TestWalkSkipsFilesBelowMinFileSize(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "small.txt"), "x")
+	writeTestFile(t, filepath.Join(root, "big.txt"), "abcdef")
+	if err := os.Mkdir(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	result, entries, err := collect(t, Options{
+		Root:        root,
+		Workers:     2,
+		MinFileSize: 5,
+	})
+	if err != nil {
+		t.Fatalf("Walk: %v", err)
+	}
+
+	want := []string{"big.txt", "sub"}
+	if got := relPaths(entries); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("entries = %v, want %v", got, want)
+	}
+	if result.Files != 1 || result.Bytes != 6 {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestWalkRejectsNegativeMinFileSize(t *testing.T) {
+	if _, err := Walk(context.Background(), Options{Root: t.TempDir(), MinFileSize: -1}); err == nil {
+		t.Fatal("negative minimum file size was accepted")
+	}
+}
+
 func TestWalkCollectsTree(t *testing.T) {
 	root := t.TempDir()
 	writeTestFile(t, filepath.Join(root, "a.txt"), "abc")
