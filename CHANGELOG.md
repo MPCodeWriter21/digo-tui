@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recording with optional loop-safe following.
 - Reusable include/exclude filter engine with doublestar globs, extension,
   size, and age rules for pre- and post-analysis filtering.
+- Duplicate finder with size-sample, full-hash, full-bytes, and name
+  strategies, hard-link alias handling, grouped wasted-space totals, and
+  cancellable scans with throttled progress.
+- Duplicates screen with on-demand scans, live progress, group navigation, and
+  selection. Deletion stays disabled until the trash backends land.
 - `digo [path]`, `--version` build stamp, and `--config` override.
 - Makefile targets and GitHub Actions CI for formatting, vetting, tests, and
   cross-platform builds.

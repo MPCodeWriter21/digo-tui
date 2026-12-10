@@ -79,3 +79,38 @@ a `filters.Target` for each result.
 `ProgressFunc` receives snapshots at most every 100 ms or every 512 emitted
 entries, plus one final snapshot. Each snapshot carries entry counts, byte
 totals, the error count, and the most recent path.
+
+## Duplicate finding
+
+`analyzer.FindDuplicates` walks the root and groups files with these strategies:
+
+| Strategy | Key | Reads |
+| --- | --- | --- |
+| `size-samples` (default) | size + SHA-256 of the first and last sample bytes | yes |
+| `full-hash` | size + SHA-256 of the whole file | yes |
+| `full-bytes` | size + byte-by-byte equality | yes |
+| `name` | full name + size | no |
+
+Size-samples reads the whole file when it is at most twice the sample size, so
+small files never produce false matches from an overlapping or missing sample.
+The default sample is 4 KiB per end and the default minimum file size is 1 byte.
+`min_size = 0` includes empty files, which all match each other by content.
+
+Rules that apply to every strategy:
+
+- Only regular files are considered. Symlinks are never followed or counted.
+- Hard-link aliases are detected by device and inode (volume and file index on
+  Windows) and count once, so aliasing does not inflate wasted space.
+- Groups need at least two files. `Wasted` is `size * (files - 1)`.
+- Groups sort by wasted space, then size, then the first relative path. Files
+  inside a group sort by relative path.
+- Name matching compares the full name including the extension and the file
+  size. Case is sensitive on Linux and insensitive on Windows and macOS.
+- A cancelled scan returns the partial result and the context error.
+- Files that cannot be read are reported in `Result.Errors` and skipped.
+- `DuplicateProgress` phases are `scanning`, `comparing`, and `done`. The
+  comparing phase is throttled like walk progress and counts processed files.
+
+The Duplicates screen starts scans on demand (`enter` or `s`), shows live
+progress, lists groups, and tracks selections. Deletion stays disabled until the
+trash backend lands, so there is only one safe deletion path in the final app.
