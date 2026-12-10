@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
@@ -546,20 +547,47 @@ func (t TempFinder) renderRows(styles theme.Styles, width, listHeight int) []str
 
 func (s *tempState) renderRow(styles theme.Styles, width int, row tempRow, cursor bool) string {
 	group := s.result.Groups[row.group]
-	prefix := "  "
+
+	selectedEntry := false
+	item := analyzer.TempItem{}
+	if row.item >= 0 {
+		item = group.Items[row.item]
+		_, selectedEntry = s.selected[item.Path]
+	}
+
+	background := lipgloss.Color("")
 	if cursor {
-		prefix = styles.Accent.Render(">") + " "
+		background = styles.Palette.Selection
+	} else if selectedEntry {
+		background = styles.Palette.Selected
+	}
+	body := styles.Body
+	muted := styles.Muted
+	accent := styles.Accent
+	success := styles.Success
+	if background != "" {
+		body = body.Background(background)
+		muted = muted.Background(background)
+		accent = accent.Background(background)
+		success = success.Background(background)
+	}
+
+	prefix := body.Render("  ")
+	if cursor {
+		prefix = accent.Render("› ")
 	}
 
 	if row.item < 0 {
 		header := fmt.Sprintf("%s  %d items  %s", group.Category.Label(), len(group.Items), humanBytes(group.Bytes))
-		return prefix + styles.Accent.Render(truncatePlain(header, width-2))
+		available := maxInt(4, width-2)
+		header = truncatePlain(header, available)
+		header += strings.Repeat(" ", maxInt(0, available-len([]rune(header))))
+		return prefix + accent.Render(header)
 	}
 
-	item := group.Items[row.item]
-	marker := "[ ] "
-	if _, ok := s.selected[item.Path]; ok {
-		marker = styles.Success.Render("[x] ")
+	marker := body.Render("  ")
+	if selectedEntry {
+		marker = success.Render("▌ ")
 	}
 	name := item.RelPath
 	if item.IsDir {
@@ -572,18 +600,28 @@ func (s *tempState) renderRow(styles theme.Styles, width int, row tempRow, curso
 	builder := strings.Builder{}
 	builder.WriteString(prefix)
 	builder.WriteString(marker)
-	available := width - 6
+	available := width - 4
 	if s.options.NerdFonts {
-		builder.WriteString(icons.For(item.Name, item.IsDir, item.Kind))
-		builder.WriteString(" ")
+		builder.WriteString(body.Render(icons.For(item.Name, item.IsDir, item.Kind) + " "))
 		available -= 2
 	}
-	if available < 4 {
-		available = 4
-	}
-	builder.WriteString(styles.Body.Render(truncatePlain(name, available)))
+	available = maxInt(4, available)
+
+	tag := ""
 	if item.Kind != special.None {
-		builder.WriteString(styles.Muted.Render(" " + item.Kind.Label()))
+		tag = " " + item.Kind.Label()
+	}
+	if background != "" {
+		text := truncatePlain(name+tag, available)
+		text += strings.Repeat(" ", maxInt(0, available-len([]rune(text))))
+		builder.WriteString(body.Render(text))
+		return builder.String()
+	}
+
+	nameWidth := maxInt(4, available-len([]rune(tag)))
+	builder.WriteString(body.Render(truncatePlain(name, nameWidth)))
+	if tag != "" {
+		builder.WriteString(muted.Render(tag))
 	}
 	return builder.String()
 }

@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
@@ -120,13 +122,13 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return e.activate()
 	case "right", "l":
 		if entry, ok := state.current(); ok && entry.IsDir {
-			state.navigate(entry.Path)
+			state.navigate(entry.Path, "")
 		} else if ok {
 			state.status = entry.Name + " is not a directory."
 		}
 	case "left", "h", "backspace":
 		if parent, ok := explorer.Parent(state.cwd); ok {
-			state.navigate(parent)
+			state.navigate(parent, state.cwd)
 		} else {
 			state.status = "Already at the filesystem root."
 		}
@@ -157,7 +159,7 @@ func (e FileExplorer) activate() (Screen, tea.Cmd) {
 		return e, nil
 	}
 	if entry.IsDir {
-		state.navigate(entry.Path)
+		state.navigate(entry.Path, "")
 		return e, nil
 	}
 
@@ -213,13 +215,26 @@ func (s *explorerState) load(dir string) error {
 	return nil
 }
 
-func (s *explorerState) navigate(dir string) {
+func (s *explorerState) navigate(dir, focus string) {
 	if err := s.load(dir); err != nil {
 		s.err = err
 		s.status = "Cannot open " + dir + ": " + err.Error()
 		return
 	}
+	if focus != "" {
+		s.focusEntry(focus)
+	}
 	s.status = fmt.Sprintf("%d entries.", len(s.entries))
+}
+
+// focusEntry puts the cursor on path when it is present in the listing.
+func (s *explorerState) focusEntry(path string) {
+	for index, entry := range s.entries {
+		if samePath(entry.Path, path) {
+			s.cursor = index
+			return
+		}
+	}
 }
 
 func (s *explorerState) refresh() {
@@ -435,23 +450,48 @@ func (e FileExplorer) renderEntries(styles theme.Styles, width, listHeight int) 
 
 func (s *explorerState) renderEntry(styles theme.Styles, width, index int) string {
 	entry := s.entries[index]
-	prefix := "  "
-	if index == s.cursor {
-		prefix = styles.Accent.Render(">") + " "
+	focused := index == s.cursor
+	_, selectedEntry := s.selected[entry.Path]
+
+	background := lipgloss.Color("")
+	if focused {
+		background = styles.Palette.Selection
+	} else if selectedEntry {
+		background = styles.Palette.Selected
 	}
-	marker := "[ ] "
-	if _, ok := s.selected[entry.Path]; ok {
-		marker = styles.Success.Render("[x] ")
+	body := styles.Body
+	muted := styles.Muted
+	accent := styles.Accent
+	success := styles.Success
+	nameStyle := styles.Body
+	if entry.IsDir {
+		nameStyle = styles.Accent
+	}
+	if entry.Broken {
+		nameStyle = styles.Warning
+	}
+	if background != "" {
+		body = body.Background(background)
+		muted = muted.Background(background)
+		accent = accent.Background(background)
+		success = success.Background(background)
+		nameStyle = nameStyle.Background(background)
+	}
+
+	prefix := body.Render("  ")
+	if focused {
+		prefix = accent.Render("› ")
+	}
+	marker := body.Render("  ")
+	if selectedEntry {
+		marker = success.Render("▌ ")
 	}
 
 	showSize := width >= 30
 	showType := width >= 48
 	showTime := width >= 66
 	sizeWidth := 9
-	fixed := 6
-	if s.options.NerdFonts {
-		fixed += 2
-	}
+	fixed := 4
 	if showSize {
 		fixed += sizeWidth
 	}
@@ -470,14 +510,6 @@ func (s *explorerState) renderEntry(styles theme.Styles, width, index int) strin
 	if entry.IsDir {
 		name += "/"
 	}
-	nameStyle := styles.Body
-	if entry.IsDir {
-		nameStyle = styles.Accent
-	}
-	if entry.Broken {
-		nameStyle = styles.Warning
-	}
-
 	tag := ""
 	if entry.Kind != special.None {
 		tag = " " + entry.Kind.Label()
@@ -488,25 +520,22 @@ func (s *explorerState) renderEntry(styles theme.Styles, width, index int) strin
 	builder.WriteString(prefix)
 	builder.WriteString(marker)
 	if s.options.NerdFonts {
-		builder.WriteString(icons.For(entry.Name, entry.IsDir, entry.Kind))
-		builder.WriteString(" ")
+		builder.WriteString(body.Render(icons.For(entry.Name, entry.IsDir, entry.Kind) + " "))
 	}
 	displayName := truncatePlain(name, maxInt(4, nameWidth-tagWidth))
-	builder.WriteString(nameStyle.Render(displayName))
-	builder.WriteString(strings.Repeat(" ", maxInt(0, nameWidth-tagWidth-len([]rune(displayName)))))
+	padding := maxInt(0, nameWidth-tagWidth-len([]rune(displayName)))
+	builder.WriteString(nameStyle.Render(displayName + strings.Repeat(" ", padding)))
 	if tag != "" {
-		builder.WriteString(styles.Muted.Render(tag))
+		builder.WriteString(muted.Render(tag))
 	}
 	if showSize {
-		builder.WriteString(styles.Muted.Render(padLeft(sizeLabel(entry), sizeWidth)))
+		builder.WriteString(muted.Render(padLeft(sizeLabel(entry), sizeWidth)))
 	}
 	if showType {
-		builder.WriteString(" ")
-		builder.WriteString(styles.Muted.Render(padRight(explorer.TypeLabel(entry), 6)))
+		builder.WriteString(muted.Render(" " + padRight(explorer.TypeLabel(entry), 6)))
 	}
 	if showTime {
-		builder.WriteString(" ")
-		builder.WriteString(styles.Muted.Render(entry.ModTime.Format("2006-01-02 15:04")))
+		builder.WriteString(muted.Render(" " + entry.ModTime.Format("2006-01-02 15:04")))
 	}
 	return builder.String()
 }
@@ -581,4 +610,8 @@ func openExternal(path string) error {
 		command = exec.Command("xdg-open", path)
 	}
 	return command.Start()
+}
+
+func samePath(left, right string) bool {
+	return filepath.Clean(left) == filepath.Clean(right)
 }

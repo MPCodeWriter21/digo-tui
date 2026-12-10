@@ -53,6 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Listings now show focus with an accent background and selected rows with a
+  compact gutter mark and subtle background, replacing the four-character
+  `[ ]` marker. Explorer parent navigation focuses the directory that was just
+  left.
 - The default duplicate minimum file size is now 4 KiB. The walker skips
   smaller files entirely, and the Duplicates screen can change the value with
   `m` without editing the config by hand.

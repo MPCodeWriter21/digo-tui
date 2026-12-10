@@ -36,7 +36,7 @@ roles and marker rules are documented in [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
 | `G` / `end` | Last entry |
 | `enter` | Enter a directory or open a file |
 | `l` / `right` | Enter the selected directory |
-| `h` / `left` / `backspace` | Go to the parent directory |
+| `h` / `left` / `backspace` | Go to the parent directory; the cursor lands on the directory you left |
 | `space` | Toggle selection |
 | `d` / `delete` | Delete selected entries, or the cursor entry |
 | `.` / `H` | Toggle hidden entries and save `ui.show_hidden` |
@@ -57,8 +57,10 @@ reported in the status line.
 
 ## Deletion
 
-`space` marks entries. `d` deletes every marked entry, or the entry under the
-cursor when nothing is marked. Deletion uses the shared confirmation dialog:
+`space` marks entries. The focused row uses an accent background and a `›`
+cursor. Marked rows use a subtle background and a `▌` gutter mark, so focus and
+selection stay distinct even on the same row. `d` deletes every marked entry,
+or the entry under the cursor when nothing is marked. Deletion uses the shared confirmation dialog:
 
 - `enter` or `y` moves the entries to the OS trash.
 - `p` switches to permanent deletion, which then requires typing `delete`.

@@ -19,6 +19,7 @@ type Palette struct {
 	Muted      lipgloss.Color
 	Border     lipgloss.Color
 	Selection  lipgloss.Color
+	Selected   lipgloss.Color
 	Error      lipgloss.Color
 	Success    lipgloss.Color
 	Warning    lipgloss.Color
@@ -34,6 +35,7 @@ var Dark = Palette{
 	Muted:       lipgloss.Color("#7b8ca1"),
 	Border:      lipgloss.Color("#2a3a4d"),
 	Selection:   lipgloss.Color("#17324a"),
+	Selected:    lipgloss.Color("#122535"),
 	Error:       lipgloss.Color("#ff6b6b"),
 	Success:     lipgloss.Color("#5fd38d"),
 	Warning:     lipgloss.Color("#f2c14e"),

@@ -1,6 +1,6 @@
 # Refine selection and focus styling in listings
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 55
 - TAGS: ui, explorer, ux
 

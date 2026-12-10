@@ -12,6 +12,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
@@ -741,34 +742,60 @@ func (d DuplicateFinder) renderRows(styles theme.Styles, width, listHeight int) 
 
 func (s *duplicateState) renderRow(styles theme.Styles, width int, row duplicateRow, cursor bool) string {
 	group := s.result.Groups[row.group]
-	prefix := "  "
+
+	selectedFile := false
+	file := analyzer.DuplicateFile{}
+	if row.file >= 0 {
+		file = group.Files[row.file]
+		_, selectedFile = s.selected[file.Path]
+	}
+
+	background := lipgloss.Color("")
 	if cursor {
-		prefix = styles.Accent.Render(">") + " "
+		background = styles.Palette.Selection
+	} else if selectedFile {
+		background = styles.Palette.Selected
+	}
+	body := styles.Body
+	accent := styles.Accent
+	success := styles.Success
+	if background != "" {
+		body = body.Background(background)
+		accent = accent.Background(background)
+		success = success.Background(background)
+	}
+
+	prefix := body.Render("  ")
+	if cursor {
+		prefix = accent.Render("› ")
 	}
 
 	if row.file < 0 {
 		header := fmt.Sprintf("%d files  %s each  %s wasted", len(group.Files), humanBytes(group.Size), humanBytes(group.Wasted))
-		return prefix + styles.Accent.Render(truncatePlain(header, width-2))
+		available := maxInt(4, width-2)
+		header = truncatePlain(header, available)
+		header += strings.Repeat(" ", maxInt(0, available-len([]rune(header))))
+		return prefix + accent.Render(header)
 	}
 
-	file := group.Files[row.file]
-	marker := "[ ] "
-	if _, ok := s.selected[file.Path]; ok {
-		marker = styles.Success.Render("[x] ")
+	marker := body.Render("  ")
+	if selectedFile {
+		marker = success.Render("▌ ")
 	}
-	available := width - 6
+	available := width - 4
 	builder := strings.Builder{}
 	builder.WriteString(prefix)
 	builder.WriteString(marker)
 	if s.options.NerdFonts {
-		builder.WriteString(icons.File(file.Name))
-		builder.WriteString(" ")
+		builder.WriteString(body.Render(icons.File(file.Name) + " "))
 		available -= 2
 	}
-	if available < 4 {
-		available = 4
+	available = maxInt(4, available)
+	path := truncatePlain(file.RelPath, available)
+	if background != "" {
+		path += strings.Repeat(" ", maxInt(0, available-len([]rune(path))))
 	}
-	builder.WriteString(styles.Body.Render(truncatePlain(file.RelPath, available)))
+	builder.WriteString(body.Render(path))
 	return builder.String()
 }
 

@@ -209,7 +209,7 @@ func TestDuplicateStateRenderingAndSelection(t *testing.T) {
 	}
 
 	view := finder.View(testStyles(), 80, 20)
-	for _, want := range []string{"a.txt", "b.txt", "[x]", "3 files", "20 B wasted"} {
+	for _, want := range []string{"a.txt", "b.txt", "▌", "3 files", "20 B wasted"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("view missing %q:\n%s", want, view)
 		}

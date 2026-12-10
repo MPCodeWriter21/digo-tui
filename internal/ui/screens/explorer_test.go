@@ -55,6 +55,11 @@ func TestExplorerListingAndNavigation(t *testing.T) {
 	if !strings.Contains(view, "nested/") {
 		t.Fatalf("h did not return to the parent:\n%s", view)
 	}
+	finder := screen.(FileExplorer)
+	entry, ok := finder.state.current()
+	if !ok || entry.Name != "nested" {
+		t.Fatalf("parent cursor = %+v, want nested", entry)
+	}
 }
 
 func TestExplorerHiddenToggleSaves(t *testing.T) {

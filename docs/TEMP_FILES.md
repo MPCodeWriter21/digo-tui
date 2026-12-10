@@ -73,5 +73,8 @@ With `ui.nerd_fonts` enabled, rows also show file or folder glyphs. A
 recognized directory keeps its role icon and a short label such as `cache`.
 See [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
 
+The focused row uses an accent background and a `›` cursor, and selected rows
+use a subtle background with a `▌` gutter mark.
+
 Deletion uses the shared confirmation dialog: trash by default, permanent
 deletion only after typing `delete`. See [DELETION.md](DELETION.md).
