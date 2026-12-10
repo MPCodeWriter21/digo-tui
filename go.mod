@@ -3,6 +3,7 @@ module github.com/MPCodeWriter21/digo-tui
 go 1.27.3
 
 require (
+	github.com/bmatcuk/doublestar/v4 v4.10.7
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/pelletier/go-toml/v2 v2.4.3
