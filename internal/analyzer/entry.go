@@ -5,6 +5,7 @@ package analyzer
 
 import (
 	"io/fs"
+	"os"
 	"time"
 )
 
@@ -48,6 +49,8 @@ type Entry struct {
 	ModTime    time.Time
 	LinkTarget string
 	LinkBroken bool
+
+	fileInfo fs.FileInfo
 }
 
 // IsDir reports whether the entry is a directory.
@@ -55,3 +58,13 @@ func (e Entry) IsDir() bool { return e.Kind == KindDirectory }
 
 // IsFile reports whether the entry is a regular file.
 func (e Entry) IsFile() bool { return e.Kind == KindFile }
+
+// SameFile reports whether both entries reference the same underlying file,
+// such as hard-link aliases. It requires Options.TrackFileIdentity; otherwise
+// it returns false.
+func (e Entry) SameFile(other Entry) bool {
+	if e.fileInfo == nil || other.fileInfo == nil {
+		return false
+	}
+	return os.SameFile(e.fileInfo, other.fileInfo)
+}

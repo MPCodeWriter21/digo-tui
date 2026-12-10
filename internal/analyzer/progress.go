@@ -56,7 +56,10 @@ type Options struct {
 	Workers        int
 	MaxDepth       int
 	FollowSymlinks bool
-	Filters        filters.Set
-	Progress       ProgressFunc
-	Visit          func(Entry) error
+	// TrackFileIdentity retains file identity so Entry.SameFile can detect
+	// hard-link aliases. It costs memory per emitted entry.
+	TrackFileIdentity bool
+	Filters           filters.Set
+	Progress          ProgressFunc
+	Visit             func(Entry) error
 }
