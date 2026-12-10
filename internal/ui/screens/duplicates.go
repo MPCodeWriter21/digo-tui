@@ -42,20 +42,6 @@ type duplicateRow struct {
 	file  int // -1 for a group header
 }
 
-type deleteDialog struct {
-	mode   trash.Mode
-	paths  []string
-	bytes  int64
-	typed  string
-	notice string
-}
-
-type deleteDoneEvent struct {
-	result trash.Result
-	err    error
-	mode   trash.Mode
-}
-
 type minSizeDialog struct {
 	input  string
 	notice string
@@ -129,7 +115,9 @@ func (d DuplicateFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		return d, nil
 	}
 	if event, ok := msg.(deleteDoneEvent); ok {
-		d.state.finishDelete(event)
+		if event.owner == Duplicates {
+			d.state.finishDelete(event)
+		}
 		return d, nil
 	}
 	if _, ok := msg.(duplicateTickMsg); ok {
@@ -212,56 +200,18 @@ func (d DuplicateFinder) openDeleteDialog() (Screen, tea.Cmd) {
 		state.status = "Select files with space before deleting."
 		return d, nil
 	}
-	state.dialog = &deleteDialog{
-		mode:  trash.ModeTrash,
-		paths: paths,
-		bytes: bytes,
-	}
+	state.dialog = newDeleteDialog(paths, bytes)
 	return d, nil
 }
 
 func (d DuplicateFinder) handleDialogKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	state := d.state
-	dialog := state.dialog
-
-	switch key.String() {
-	case "esc", "n":
+	switch state.dialog.handleKey(key) {
+	case deleteActionCancel:
 		state.dialog = nil
 		state.status = "Deletion cancelled."
-		return d, nil
-	case "p":
-		if dialog.mode == trash.ModeTrash {
-			dialog.mode = trash.ModePermanent
-			dialog.typed = ""
-			dialog.notice = "Permanent deletion cannot be undone."
-			return d, nil
-		}
-	case "enter":
-		if dialog.mode == trash.ModeTrash || dialog.typed == "delete" {
-			return d.confirmDelete()
-		}
-		dialog.notice = `Type "delete" exactly to confirm.`
-		return d, nil
-	case "y":
-		if dialog.mode == trash.ModeTrash {
-			return d.confirmDelete()
-		}
-		return d, nil
-	case "backspace":
-		if dialog.mode == trash.ModePermanent && dialog.typed != "" {
-			runes := []rune(dialog.typed)
-			dialog.typed = string(runes[:len(runes)-1])
-			dialog.notice = ""
-		}
-		return d, nil
-	}
-
-	if dialog.mode == trash.ModePermanent && key.Type == tea.KeyRunes {
-		dialog.typed += string(key.Runes)
-		if len(dialog.typed) > 32 {
-			dialog.typed = dialog.typed[:32]
-		}
-		dialog.notice = ""
+	case deleteActionConfirm:
+		return d.confirmDelete()
 	}
 	return d, nil
 }
@@ -432,7 +382,7 @@ func (d DuplicateFinder) confirmDelete() (Screen, tea.Cmd) {
 
 	return d, func() tea.Msg {
 		result, err := trash.Delete(context.Background(), paths, mode)
-		return deleteDoneEvent{result: result, err: err, mode: mode}
+		return deleteDoneEvent{owner: Duplicates, result: result, err: err, mode: mode}
 	}
 }
 
@@ -700,7 +650,7 @@ func (d DuplicateFinder) View(styles theme.Styles, width, height int) string {
 	width = clampWidth(width)
 	state := d.state
 	if state.dialog != nil {
-		return d.renderDeleteDialog(styles, width, height)
+		return state.dialog.view(styles, width, height, state.options.Root)
 	}
 	if state.minDialog != nil {
 		return d.renderMinSizeDialog(styles, width, height)
@@ -752,61 +702,6 @@ func (d DuplicateFinder) renderMinSizeDialog(styles theme.Styles, width, height 
 	}
 
 	lines = append(lines, "", styles.Body.Render(truncatePlain("enter apply  esc cancel", width)))
-	if len(lines) > height {
-		lines = lines[:maxInt(1, height)]
-	}
-	return strings.Join(lines, "\n")
-}
-
-func (d DuplicateFinder) renderDeleteDialog(styles theme.Styles, width, height int) string {
-	dialog := d.state.dialog
-	count := len(dialog.paths)
-	noun := "files"
-	if count == 1 {
-		noun = "file"
-	}
-
-	lines := []string{
-		styles.Title.Render("Delete files"),
-		styles.Muted.Render(truncatePlain(fmt.Sprintf("Path: %s", d.state.options.Root), width)),
-		"",
-	}
-
-	if dialog.mode == trash.ModeTrash {
-		lines = append(lines,
-			styles.Body.Render(truncatePlain(fmt.Sprintf("Move %d %s (%s) to the trash?", count, noun, humanBytes(dialog.bytes)), width)),
-			styles.Muted.Render("You can restore them from the operating system trash."),
-		)
-	} else {
-		lines = append(lines,
-			styles.Warning.Render(truncatePlain(fmt.Sprintf("Permanently delete %d %s (%s)?", count, noun, humanBytes(dialog.bytes)), width)),
-			styles.Error.Render("This cannot be undone."),
-			"",
-			styles.Body.Render(truncatePlain("Type delete to confirm: "+dialog.typed+"_", width)),
-		)
-	}
-
-	if dialog.notice != "" {
-		lines = append(lines, "", styles.Warning.Render(truncatePlain(dialog.notice, width)))
-	}
-
-	maxPaths := height - len(lines) - 3
-	if maxPaths > 0 {
-		lines = append(lines, "")
-		for index, path := range dialog.paths {
-			if index >= maxPaths {
-				lines = append(lines, styles.Muted.Render(fmt.Sprintf("... and %d more", len(dialog.paths)-index)))
-				break
-			}
-			lines = append(lines, styles.Muted.Render(truncatePlain("  "+path, width)))
-		}
-	}
-
-	hints := "enter/y move to trash  p permanent delete  esc cancel"
-	if dialog.mode == trash.ModePermanent {
-		hints = `type "delete", enter confirm  esc cancel`
-	}
-	lines = append(lines, "", styles.Body.Render(truncatePlain(hints, width)))
 	if len(lines) > height {
 		lines = lines[:maxInt(1, height)]
 	}
