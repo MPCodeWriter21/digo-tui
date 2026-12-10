@@ -1,6 +1,6 @@
 # Add directory sizes and a clearer delete popup
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 68
 - TAGS: ui, ux, deletion, sizes
 
