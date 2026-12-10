@@ -125,7 +125,7 @@ min_size = 4096
 - [x] Temp/useless-file finder
 - [x] Special-directory recognition (git, venvs, editor and browser profiles)
 - [x] Nerd font icons with a config toggle
-- [ ] File-type percentages
+- [x] File-type percentages
 - [ ] Config file (TOML) + settings screen
 - [ ] Batch rename and move with pattern rules
 - [ ] Deep file info panel

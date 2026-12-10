@@ -78,6 +78,16 @@ Directories:
 The same `Set.Allows` matcher works on post-analysis candidates by constructing
 a `filters.Target` for each result.
 
+## File-type statistics
+
+`analyzer.AnalyzeTypes` walks a tree like the duplicate finder and groups
+regular files by lower-case extension. Files without an extension, including
+dotfiles such as `.gitignore`, share the `(none)` type. Each type carries its
+file count, byte total, and one-decimal percentages of the scanned file count
+and scanned byte total. Types sort by size, count, and extension; the
+Statistics screen can re-sort them by count. The same walker filters and depth
+limits apply, so excluded files are not counted.
+
 ## Progress
 
 `ProgressFunc` receives snapshots at most every 100 ms or every 512 emitted

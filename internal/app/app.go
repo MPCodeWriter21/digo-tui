@@ -112,6 +112,12 @@ func Run(opts Options) error {
 			Patterns:           cfg.Temp.Patterns,
 			NerdFonts:          cfg.UI.NerdFonts,
 		},
+		Stats: screens.StatsOptions{
+			Root:     startPath,
+			MaxDepth: cfg.Analysis.MaxDepth,
+			Workers:  cfg.Analysis.Workers,
+			Tree:     true,
+		},
 		Duplicates: screens.DuplicateOptions{
 			Root:           startPath,
 			Strategy:       duplicateStrategy,

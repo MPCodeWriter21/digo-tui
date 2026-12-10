@@ -65,6 +65,17 @@ entry switches to that tab and starts the scan immediately.
 | `o` | Reveal the focused file in the file manager |
 | `d` / `delete` | Delete selected files |
 
+## Statistics
+
+| Key | Action |
+| --- | --- |
+| `enter` / `s` | Scan file types |
+| `c` | Cancel a running scan |
+| `t` | Toggle whole-tree and current-directory scope |
+| `b` | Sort by total size or file count |
+| `j` / `k` | Move down / up |
+| `g` / `G` | First / last row |
+
 ## Temp files
 
 | Key | Action |

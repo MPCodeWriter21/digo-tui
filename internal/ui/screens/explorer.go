@@ -110,7 +110,12 @@ var analysisTargets = []analysisTarget{
 	{
 		ID:          Temp,
 		Title:       "Temp files",
-		Description: "Find temp, empty, and broken entries",
+		Description: "Find temp files, empty entries, and broken symlinks",
+	},
+	{
+		ID:          Stats,
+		Title:       "File types",
+		Description: "See what takes space, grouped by file type",
 	},
 }
 

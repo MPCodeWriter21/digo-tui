@@ -43,6 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Temp and useless-file finder with broad built-in patterns, user patterns from
   `temp.patterns`, empty files, empty directories, broken symlinks, live scan
   progress, grouped selection, and bulk deletion.
+- Statistics screen with per-extension file counts, byte totals, count and
+  size percentages, and size bars. It supports whole-tree and single-directory
+  scopes, sorts by size or count, and uses the shared filters and depth limits.
 - Special-directory recognition for git repositories, Python virtual
   environments, Node and Go and Rust projects, `node_modules`, VS Code
   configuration, Chrome and Firefox profiles, IPython profiles, Cargo target

@@ -25,6 +25,7 @@ type Options struct {
 	Duplicates  screens.DuplicateOptions
 	Explorer    screens.ExplorerOptions
 	Temp        screens.TempOptions
+	Stats       screens.StatsOptions
 }
 
 // Model is the root Bubble Tea model. It owns the tab catalogue and the
@@ -74,6 +75,10 @@ func New(opts Options) Model {
 	if tempOptions.Root == "" {
 		tempOptions.Root = opts.StartPath
 	}
+	statsOptions := opts.Stats
+	if statsOptions.Root == "" {
+		statsOptions.Root = opts.StartPath
+	}
 	for _, descriptor := range catalog {
 		switch descriptor.ID {
 		case screens.Explorer:
@@ -82,6 +87,8 @@ func New(opts Options) Model {
 			model.screens[descriptor.ID] = screens.NewDuplicates(duplicateOptions)
 		case screens.Temp:
 			model.screens[descriptor.ID] = screens.NewTemp(tempOptions)
+		case screens.Stats:
+			model.screens[descriptor.ID] = screens.NewStats(statsOptions)
 		default:
 			model.screens[descriptor.ID] = screens.NewPlaceholder(descriptor)
 		}
