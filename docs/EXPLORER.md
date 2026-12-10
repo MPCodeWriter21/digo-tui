@@ -38,11 +38,23 @@ roles and marker rules are documented in [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
 | `l` / `right` | Enter the selected directory |
 | `h` / `left` / `backspace` | Go to the parent directory; the cursor lands on the directory you left |
 | `space` | Toggle selection |
+| `a` | Open the analysis menu |
 | `d` / `delete` | Delete selected entries, or the cursor entry |
 | `.` / `H` | Toggle hidden entries and save `ui.show_hidden` |
 | `s` | Cycle sort: name, size, modified |
 | `S` | Toggle ascending and descending |
 | `r` | Reload the current directory |
+
+## Starting an analysis
+
+Press `a` to open the analysis menu. It offers the duplicate finder and the
+temp-file finder. The target is the focused directory, or the current directory
+when the cursor is on a file. Selecting an analysis switches to that tab and
+starts the scan immediately; the Explorer stays at its current position.
+
+The menu uses `j` / `k` or the arrow keys to move, `enter` to run, and `esc` to
+cancel. Help is available on every tab with `?`; see
+[KEYBINDINGS.md](KEYBINDINGS.md).
 
 ## Opening files
 

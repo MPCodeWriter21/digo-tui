@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -200,5 +202,65 @@ func TestHeaderShowsVersionAndPath(t *testing.T) {
 	}
 	if !strings.Contains(firstLine, "/tmp/project") {
 		t.Fatalf("header missing path: %q", firstLine)
+	}
+}
+
+func TestAnalysisRequestSwitchesTabAndStartsScan(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "target")
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	model := New(Options{
+		StartPath:   root,
+		Version:     "digo test",
+		Styles:      theme.NewStyles(theme.Default()),
+		StartScreen: screens.Explorer,
+	})
+	updated, _ := model.Update(tea.WindowSizeMsg{Width: 200, Height: 24})
+	model = updated.(Model)
+
+	updated, command := model.Update(screens.AnalysisRequest{Target: screens.Temp, Root: target})
+	model = updated.(Model)
+	if command == nil {
+		t.Fatal("analysis request returned no command")
+	}
+	if got := model.activeID(); got != screens.Temp {
+		t.Fatalf("active = %q, want temp", got)
+	}
+	if view := model.View(); !strings.Contains(view, target) {
+		t.Fatalf("target path missing from the temp screen: %s", view)
+	}
+
+	updated, _ = model.Update(runeMessage('c'))
+	_ = updated
+}
+
+func TestHelpShowsActiveTabBindings(t *testing.T) {
+	model := testModel()
+
+	updated, _ := model.Update(runeMessage('?'))
+	model = updated.(Model)
+	view := model.View()
+	for _, want := range []string{"Keyboard shortcuts", "Explorer", "Global", "analyze", "toggle hidden"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("explorer help missing %q: %s", want, view)
+		}
+	}
+
+	updated, _ = model.Update(keyMessage(tea.KeyEsc))
+	model = updated.(Model)
+	updated, _ = model.Update(runeMessage('3'))
+	model = updated.(Model)
+	updated, _ = model.Update(runeMessage('?'))
+	model = updated.(Model)
+	view = model.View()
+	for _, want := range []string{"Temp files", "start scan", "cancel scan"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("temp help missing %q: %s", want, view)
+		}
+	}
+	if strings.Contains(view, "toggle hidden") {
+		t.Fatalf("temp help showed explorer bindings: %s", view)
 	}
 }

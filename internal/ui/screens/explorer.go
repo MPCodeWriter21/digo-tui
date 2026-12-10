@@ -15,6 +15,7 @@ import (
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
 	"github.com/MPCodeWriter21/digo-tui/internal/special"
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
+	"github.com/MPCodeWriter21/digo-tui/internal/ui/overlay"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
 
@@ -43,6 +44,28 @@ type explorerState struct {
 
 	dialog   *deleteDialog
 	deleting bool
+
+	analysisMenu   bool
+	analysisCursor int
+}
+
+type analysisTarget struct {
+	ID          ID
+	Title       string
+	Description string
+}
+
+var analysisTargets = []analysisTarget{
+	{
+		ID:          Duplicates,
+		Title:       "Duplicate finder",
+		Description: "Find identical files",
+	},
+	{
+		ID:          Temp,
+		Title:       "Temp files",
+		Description: "Find temp, empty, and broken entries",
+	},
 }
 
 // FileExplorer is the interactive file explorer.
@@ -68,6 +91,22 @@ func NewExplorer(options ExplorerOptions) Screen {
 
 // Init implements Screen.
 func (e FileExplorer) Init() tea.Cmd { return nil }
+
+// Bindings implements HelpProvider.
+func (e FileExplorer) Bindings() []HelpBinding {
+	return []HelpBinding{
+		{Keys: "enter / l", Description: "open entry"},
+		{Keys: "h / left", Description: "go to parent"},
+		{Keys: "j / k", Description: "move down / up"},
+		{Keys: "g / G", Description: "first / last"},
+		{Keys: "space", Description: "select entry"},
+		{Keys: "a", Description: "analyze"},
+		{Keys: "d / delete", Description: "delete selected"},
+		{Keys: ". / H", Description: "toggle hidden"},
+		{Keys: "s / S", Description: "sort / reverse"},
+		{Keys: "r", Description: "reload"},
+	}
+}
 
 // CapturesTextInput reports whether the delete dialog is open.
 func (e FileExplorer) CapturesTextInput() bool {
@@ -106,6 +145,9 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		}
 		return e, nil
 	}
+	if state.analysisMenu {
+		return e.handleAnalysisKey(key)
+	}
 
 	switch key.String() {
 	case "up", "k":
@@ -134,6 +176,9 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		}
 	case " ":
 		state.toggleSelection()
+	case "a":
+		state.analysisMenu = true
+		state.analysisCursor = 0
 	case "d", "delete":
 		return e.openDeleteDialog()
 	case ".", "H":
@@ -171,6 +216,37 @@ func (e FileExplorer) activate() (Screen, tea.Cmd) {
 	state.err = nil
 	state.status = "Opened " + entry.Name + "."
 	return e, nil
+}
+
+func (e FileExplorer) handleAnalysisKey(key tea.KeyMsg) (Screen, tea.Cmd) {
+	state := e.state
+	switch key.String() {
+	case "esc", "a":
+		state.analysisMenu = false
+		state.status = "Analysis cancelled."
+	case "up", "k":
+		state.analysisCursor = (state.analysisCursor - 1 + len(analysisTargets)) % len(analysisTargets)
+	case "down", "j", "tab":
+		state.analysisCursor = (state.analysisCursor + 1) % len(analysisTargets)
+	case "enter":
+		target := analysisTargets[state.analysisCursor]
+		root := state.analysisTarget()
+		state.analysisMenu = false
+		state.status = "Starting " + target.Title + " in " + root + "."
+		return e, func() tea.Msg {
+			return AnalysisRequest{Target: target.ID, Root: root}
+		}
+	}
+	return e, nil
+}
+
+// analysisTarget returns the focused directory, or the current directory when
+// the cursor is on a file or the listing is empty.
+func (s *explorerState) analysisTarget() string {
+	if entry, ok := s.current(); ok && entry.IsDir {
+		return entry.Path
+	}
+	return s.cwd
 }
 
 func (e FileExplorer) openDeleteDialog() (Screen, tea.Cmd) {
@@ -424,7 +500,43 @@ func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 	if len(lines) > height {
 		lines = lines[:maxInt(1, height)]
 	}
-	return strings.Join(lines, "\n")
+	view := strings.Join(lines, "\n")
+	if state.analysisMenu {
+		view = overlay.Center(view, e.renderAnalysisMenu(styles, width), width, height)
+	}
+	return view
+}
+
+func (e FileExplorer) renderAnalysisMenu(styles theme.Styles, width int) string {
+	target := e.state.analysisTarget()
+	available := width - 8
+	if available < 24 {
+		available = 24
+	}
+
+	lines := []string{
+		styles.Title.Render("Analyze directory"),
+		styles.Muted.Render(truncatePlain("Target: "+target, available)),
+		"",
+	}
+	for index, item := range analysisTargets {
+		marker := "  "
+		titleStyle := styles.Body
+		if index == e.state.analysisCursor {
+			marker = styles.Accent.Render("> ")
+			titleStyle = styles.Accent
+		}
+		line := marker + titleStyle.Render(item.Title)
+		if item.Description != "" {
+			line += "  " + styles.Muted.Render(item.Description)
+		}
+		lines = append(lines, truncatePlain(line, available))
+	}
+	lines = append(lines,
+		"",
+		styles.Muted.Render("enter run  esc cancel"),
+	)
+	return styles.Popup.Render(strings.Join(lines, "\n"))
 }
 
 func (s *explorerState) statusLine() string {
@@ -563,7 +675,7 @@ func (s *explorerState) footerText() string {
 	if s.deleting {
 		return "Deletion in progress..."
 	}
-	hints := "enter open  h parent  j/k move  space select  d delete  . hidden  s sort  S direction  r reload"
+	hints := "enter open  h parent  j/k move  space select  a analyze  d delete  . hidden  s sort  r reload"
 	if len(s.selected) > 0 {
 		hints += fmt.Sprintf("  selected: %d", len(s.selected))
 	}

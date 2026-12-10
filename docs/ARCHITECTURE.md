@@ -20,8 +20,9 @@ not read configuration files, and the config package does not import the UI.
 | --- | --- |
 | `cmd/digo` | CLI surface and process exit codes. |
 | `internal/app` | Wiring: path resolution, config, palette, start screen. |
-| `internal/ui` | Root model, tab router, header, footer, help view. |
-| `internal/ui/screens` | Tab catalogue and the `Screen` interface. |
+| `internal/ui` | Root model, tab router, header, footer, help popup. |
+| `internal/ui/screens` | Tab catalogue, the `Screen` interface, and analysis requests. |
+| `internal/ui/overlay` | ANSI-aware centering of popups over screen content. |
 | `internal/ui/theme` | Named palettes and the styles derived from them. |
 | `internal/config` | TOML schema, defaults, validation, discovery, save. |
 | `internal/analyzer` | Parallel walker, duplicate and temp finders, progress, and results. |
@@ -59,6 +60,16 @@ The catalogue in `internal/ui/screens/catalog.go` fixes the tab order and maps
 each screen ID to the `start_screen` config value. The root model owns one
 screen instance per tab and delegates messages to the active one. Global keys
 (tab switching, help, quit) are handled before delegation.
+
+A screen can implement `screens.AnalysisRunner` to accept a directory chosen
+elsewhere. The Explorer returns a `screens.AnalysisRequest`; the router switches
+to the target tab and forwards the root to its `Analyze` method.
+
+A screen can also implement `screens.HelpProvider` to list its shortcuts. The
+help popup combines that list with the global bindings and overlays it on the
+current screen. `internal/ui/overlay` centers the bordered box and cuts the
+base by visible width, so ANSI colors and wide characters do not break the
+layout. Keyboard reference: [KEYBINDINGS.md](KEYBINDINGS.md).
 
 Unimplemented tabs use `screens.Placeholder`, which renders the descriptor's
 description and roadmap. Replacing a placeholder means returning a real

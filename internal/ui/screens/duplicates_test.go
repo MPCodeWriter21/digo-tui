@@ -476,3 +476,47 @@ func TestDuplicatesNerdFonts(t *testing.T) {
 		t.Fatalf("duplicate file icon missing:\n%s", view)
 	}
 }
+
+func TestDuplicateAnalyzeRestartsRunningScan(t *testing.T) {
+	firstRoot := t.TempDir()
+	secondRoot := t.TempDir()
+
+	screen := NewDuplicates(DuplicateOptions{Root: firstRoot})
+	finder := screen.(DuplicateFinder)
+	next, _ := finder.Analyze(firstRoot)
+	finder = next.(DuplicateFinder)
+	if !finder.state.running {
+		t.Fatal("first analysis did not start")
+	}
+	firstRun := finder.state.run
+
+	next, command := finder.Analyze(secondRoot)
+	finder = next.(DuplicateFinder)
+	if command == nil {
+		t.Fatal("second analysis returned no command")
+	}
+	if finder.state.run != firstRun+1 {
+		t.Fatalf("run = %d, want %d", finder.state.run, firstRun+1)
+	}
+	if finder.state.options.Root != secondRoot {
+		t.Fatalf("root = %q, want %q", finder.state.options.Root, secondRoot)
+	}
+	if !finder.state.running {
+		t.Fatal("second analysis is not running")
+	}
+
+	stale := duplicateEvent{run: firstRun, result: &analyzer.DuplicateResult{
+		Groups: []analyzer.DuplicateGroup{{Size: 2, Files: []analyzer.DuplicateFile{{Path: "/stale"}}}},
+	}}
+	updated, _ := finder.Update(stale)
+	finder = updated.(DuplicateFinder)
+	if !finder.state.running {
+		t.Fatal("stale result ended the new scan")
+	}
+	if len(finder.state.result.Groups) != 0 {
+		t.Fatalf("stale result was applied: %+v", finder.state.result)
+	}
+	if finder.state.cancel != nil {
+		finder.state.cancel()
+	}
+}

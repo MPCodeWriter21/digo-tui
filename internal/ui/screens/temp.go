@@ -29,6 +29,7 @@ type TempOptions struct {
 }
 
 type tempEvent struct {
+	run      int
 	progress *analyzer.TempProgress
 	result   *analyzer.TempResult
 	err      error
@@ -40,12 +41,15 @@ type tempRow struct {
 }
 
 // tempTickMsg keeps the spinner moving between engine progress snapshots.
-type tempTickMsg struct{}
+type tempTickMsg struct {
+	run int
+}
 
 type tempState struct {
 	options TempOptions
 	events  chan tea.Msg
 
+	run      int
 	running  bool
 	spinner  int
 	cancel   context.CancelFunc
@@ -83,6 +87,25 @@ func NewTemp(options TempOptions) Screen {
 // Init implements Screen.
 func (t TempFinder) Init() tea.Cmd { return nil }
 
+// Bindings implements HelpProvider.
+func (t TempFinder) Bindings() []HelpBinding {
+	return []HelpBinding{
+		{Keys: "enter / s", Description: "start scan"},
+		{Keys: "c", Description: "cancel scan"},
+		{Keys: "j / k", Description: "move down / up"},
+		{Keys: "g / G", Description: "first / last"},
+		{Keys: "space", Description: "select item"},
+		{Keys: "d / delete", Description: "delete selected"},
+	}
+}
+
+// Analyze sets the scan root and starts a fresh temp-file scan. It replaces a
+// running scan, so the Explorer can redirect the tab at any time.
+func (t TempFinder) Analyze(root string) (Screen, tea.Cmd) {
+	t.state.options.Root = root
+	return t, t.startScan()
+}
+
 // CapturesTextInput reports whether the delete dialog is open.
 func (t TempFinder) CapturesTextInput() bool {
 	return t.state != nil && t.state.dialog != nil
@@ -91,6 +114,12 @@ func (t TempFinder) CapturesTextInput() bool {
 // Update implements Screen.
 func (t TempFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
 	if event, ok := msg.(tempEvent); ok {
+		if event.run != t.state.run {
+			if t.state.running {
+				return t, waitForTempEvent(t.state.events)
+			}
+			return t, nil
+		}
 		t.state.apply(event)
 		if t.state.running {
 			return t, waitForTempEvent(t.state.events)
@@ -103,8 +132,10 @@ func (t TempFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		}
 		return t, nil
 	}
-	if _, ok := msg.(tempTickMsg); ok {
-		t.state.spinner++
+	if tick, ok := msg.(tempTickMsg); ok {
+		if tick.run == t.state.run {
+			t.state.spinner++
+		}
 		if t.state.running {
 			return t, waitForTempEvent(t.state.events)
 		}
@@ -174,6 +205,12 @@ func (t TempFinder) startScan() tea.Cmd {
 		return nil
 	}
 
+	if state.cancel != nil {
+		state.cancel()
+	}
+	state.run++
+	run := state.run
+
 	ctx, cancel := context.WithCancel(context.Background())
 	state.cancel = cancel
 	state.running = true
@@ -201,7 +238,7 @@ func (t TempFinder) startScan() tea.Cmd {
 				return
 			case <-ticker.C:
 				select {
-				case events <- tempTickMsg{}:
+				case events <- tempTickMsg{run: run}:
 				default:
 				}
 			}
@@ -219,12 +256,12 @@ func (t TempFinder) startScan() tea.Cmd {
 			Progress: func(progress analyzer.TempProgress) {
 				snapshot := progress
 				select {
-				case events <- tempEvent{progress: &snapshot}:
+				case events <- tempEvent{run: run, progress: &snapshot}:
 				default:
 				}
 			},
 		})
-		events <- tempEvent{result: &result, err: err}
+		events <- tempEvent{run: run, result: &result, err: err}
 	}()
 
 	return waitForTempEvent(events)

@@ -35,6 +35,7 @@ type DuplicateOptions struct {
 }
 
 type duplicateEvent struct {
+	run      int
 	progress *analyzer.DuplicateProgress
 	result   *analyzer.DuplicateResult
 	err      error
@@ -52,12 +53,15 @@ type minSizeDialog struct {
 
 // duplicateTickMsg keeps the spinner and indeterminate bar moving between
 // engine progress snapshots.
-type duplicateTickMsg struct{}
+type duplicateTickMsg struct {
+	run int
+}
 
 type duplicateState struct {
 	options DuplicateOptions
 	events  chan tea.Msg
 
+	run      int
 	running  bool
 	spinner  int
 	cancel   context.CancelFunc
@@ -99,6 +103,26 @@ func NewDuplicates(options DuplicateOptions) Screen {
 // Init implements Screen.
 func (d DuplicateFinder) Init() tea.Cmd { return nil }
 
+// Bindings implements HelpProvider.
+func (d DuplicateFinder) Bindings() []HelpBinding {
+	return []HelpBinding{
+		{Keys: "enter / s", Description: "start scan"},
+		{Keys: "c", Description: "cancel scan"},
+		{Keys: "m", Description: "minimum size"},
+		{Keys: "j / k", Description: "move down / up"},
+		{Keys: "g / G", Description: "first / last"},
+		{Keys: "space", Description: "select item"},
+		{Keys: "d / delete", Description: "delete selected"},
+	}
+}
+
+// Analyze sets the scan root and starts a fresh duplicate scan. It replaces a
+// running scan, so the Explorer can redirect the tab at any time.
+func (d DuplicateFinder) Analyze(root string) (Screen, tea.Cmd) {
+	d.state.options.Root = root
+	return d, d.startScan()
+}
+
 // CapturesTextInput reports whether a modal is reading text. The router then
 // sends digits and other printable keys here instead of switching tabs.
 func (d DuplicateFinder) CapturesTextInput() bool {
@@ -111,6 +135,12 @@ func (d DuplicateFinder) CapturesTextInput() bool {
 // Update implements Screen.
 func (d DuplicateFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
 	if event, ok := msg.(duplicateEvent); ok {
+		if event.run != d.state.run {
+			if d.state.running {
+				return d, waitForDuplicateEvent(d.state.events)
+			}
+			return d, nil
+		}
 		d.state.apply(event)
 		if d.state.running {
 			return d, waitForDuplicateEvent(d.state.events)
@@ -123,8 +153,10 @@ func (d DuplicateFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		}
 		return d, nil
 	}
-	if _, ok := msg.(duplicateTickMsg); ok {
-		d.state.spinner++
+	if tick, ok := msg.(duplicateTickMsg); ok {
+		if tick.run == d.state.run {
+			d.state.spinner++
+		}
 		if d.state.running {
 			return d, waitForDuplicateEvent(d.state.events)
 		}
@@ -396,6 +428,12 @@ func (d DuplicateFinder) startScan() tea.Cmd {
 		return nil
 	}
 
+	if state.cancel != nil {
+		state.cancel()
+	}
+	state.run++
+	run := state.run
+
 	ctx, cancel := context.WithCancel(context.Background())
 	state.cancel = cancel
 	state.running = true
@@ -423,7 +461,7 @@ func (d DuplicateFinder) startScan() tea.Cmd {
 				return
 			case <-ticker.C:
 				select {
-				case events <- duplicateTickMsg{}:
+				case events <- duplicateTickMsg{run: run}:
 				default:
 				}
 			}
@@ -442,12 +480,12 @@ func (d DuplicateFinder) startScan() tea.Cmd {
 			Progress: func(progress analyzer.DuplicateProgress) {
 				snapshot := progress
 				select {
-				case events <- duplicateEvent{progress: &snapshot}:
+				case events <- duplicateEvent{run: run, progress: &snapshot}:
 				default:
 				}
 			},
 		})
-		events <- duplicateEvent{result: &result, err: err}
+		events <- duplicateEvent{run: run, result: &result, err: err}
 	}()
 
 	return waitForDuplicateEvent(events)

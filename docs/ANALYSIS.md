@@ -122,6 +122,12 @@ Rules that apply to every strategy:
   a spinner, a determinate progress bar, and for scanning an animated
   indeterminate bar.
 
+The Explorer can start a duplicate or temp-file scan on a directory with `a`;
+the router switches to the target tab and calls its `Analyze` method. Scans
+started that way replace any scan already running on that tab. Each analysis
+carries a run number, so late progress or results from the replaced scan are
+ignored.
+
 The Duplicates screen starts scans on demand (`enter` or `s`), shows live
 progress, lists groups, and tracks selections. Press `m` to change the minimum
 size; accepted forms include bytes, `4k`, `1.5 MiB`, and `2G`. The change is

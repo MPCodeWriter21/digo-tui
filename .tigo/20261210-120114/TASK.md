@@ -1,6 +1,6 @@
 # Add per-tab help and a floating help popup
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 55
 - TAGS: ui, help, ux
 

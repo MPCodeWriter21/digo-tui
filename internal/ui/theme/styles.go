@@ -26,6 +26,7 @@ type Styles struct {
 	HelpDesc    lipgloss.Style
 	RowCursor   lipgloss.Style
 	RowSelected lipgloss.Style
+	Popup       lipgloss.Style
 }
 
 // NewStyles builds every style used by the UI from one palette.
@@ -56,5 +57,10 @@ func NewStyles(palette Palette) Styles {
 		HelpDesc:    lipgloss.NewStyle().Foreground(palette.Foreground),
 		RowCursor:   lipgloss.NewStyle().Background(palette.Selection),
 		RowSelected: lipgloss.NewStyle().Background(palette.Selected),
+		Popup: lipgloss.NewStyle().
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(palette.Accent).
+			Background(palette.Background).
+			Padding(0, 2),
 	}
 }

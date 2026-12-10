@@ -60,6 +60,10 @@ Invalid glob patterns are rejected before the scan starts.
 
 ## Screen keys
 
+The temp-finder tab can also be started from the Explorer with `a`. The
+Explorer uses the focused directory, or its current directory when the cursor
+is on a file. See [KEYBINDINGS.md](KEYBINDINGS.md).
+
 | Key | Action |
 | --- | --- |
 | `enter` / `s` | Start a scan |

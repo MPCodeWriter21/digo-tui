@@ -124,7 +124,7 @@ func TestExplorerDeleteSelectedWithTypedConfirmation(t *testing.T) {
 	for _, letter := range "delete" {
 		screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{letter}})
 	}
-	screen, command := screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, command := screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if command == nil {
 		t.Fatal("confirmed deletion returned no command")
 	}
@@ -181,5 +181,68 @@ func TestExplorerNerdFontsAndKindLabel(t *testing.T) {
 	}
 	if !strings.Contains(plainView, "git") {
 		t.Fatalf("kind label disappeared with nerd fonts off:\n%s", plainView)
+	}
+}
+
+func TestExplorerAnalysisMenuSendsRequest(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "nested"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	view := screen.View(testStyles(), 100, 20)
+	for _, want := range []string{"Analyze directory", "Duplicate finder", "Temp files", "Target:"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("analysis menu missing %q: %s", want, view)
+		}
+	}
+
+	_, command := screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if command == nil {
+		t.Fatal("analysis selection returned no command")
+	}
+	request, ok := command().(AnalysisRequest)
+	if !ok {
+		t.Fatalf("selection returned %T", command())
+	}
+	if request.Target != Duplicates {
+		t.Fatalf("target = %q, want duplicates", request.Target)
+	}
+	if request.Root != filepath.Join(root, "nested") {
+		t.Fatalf("root = %q, want the focused directory", request.Root)
+	}
+}
+
+func TestExplorerAnalysisUsesCurrentDirectoryForFiles(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "note.txt"), "text")
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyDown})
+	_, command := screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if command == nil {
+		t.Fatal("analysis selection returned no command")
+	}
+	request := command().(AnalysisRequest)
+	if request.Target != Temp {
+		t.Fatalf("target = %q, want temp", request.Target)
+	}
+	if request.Root != root {
+		t.Fatalf("root = %q, want the explorer directory", request.Root)
+	}
+}
+
+func TestExplorerAnalysisMenuCancels(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "note.txt"), "text")
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if view := screen.View(testStyles(), 80, 20); strings.Contains(view, "Analyze directory") {
+		t.Fatalf("esc did not close the menu: %s", view)
 	}
 }

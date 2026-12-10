@@ -31,7 +31,7 @@ and even function as a file explorer.
 ## Features (v1)
 
 - **File explorer** — browse, sort, and inspect the filesystem inside your
-  terminal.
+  terminal, and launch duplicate or temp-file analyses on any directory.
 - **Duplicate finder** — configurable strategies: size + first/last-KB
   samples (default), full hash, full-bytes comparison, exact-name matching,
   and media-title matching (normalized, optional fuzzy) for the same video or
@@ -88,11 +88,13 @@ digo --version           # print the build stamp
 | --- | --- |
 | `tab` / `shift+tab` | next / previous screen |
 | `1`–`5` | jump to a screen |
-| `?` / `esc` | toggle help |
+| `?` / `esc` | open / close the floating help popup |
 | `q` / `ctrl+c` | quit |
 
-Feature screens add vim-style movement as they land: `j` / `k` and the arrow
-keys to move, `enter` to open or confirm, and `h` / `l` to go back or forward.
+Feature screens add vim-style movement: `j` / `k` and the arrow keys move,
+`enter` opens or confirms, and `h` / `l` go back or forward. The help popup
+shows the shortcuts for the active tab. See
+[docs/KEYBINDINGS.md](docs/KEYBINDINGS.md) for the full per-tab list.
 
 ### Configuration
 

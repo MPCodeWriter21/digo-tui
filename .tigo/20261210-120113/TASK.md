@@ -1,6 +1,6 @@
 # Launch analyses from the Explorer
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 60
 - TAGS: ui, explorer, ux
 

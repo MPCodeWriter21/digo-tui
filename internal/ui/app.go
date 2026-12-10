@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
+	"github.com/MPCodeWriter21/digo-tui/internal/ui/overlay"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/screens"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
@@ -105,6 +106,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = size.Width
 		m.height = size.Height
 		return m, nil
+	}
+	if request, ok := msg.(screens.AnalysisRequest); ok {
+		return m.startAnalysis(request)
 	}
 
 	key, ok := msg.(tea.KeyMsg)
@@ -214,6 +218,32 @@ func (m *Model) cycle(delta int) {
 	m.active = (m.active + delta + total) % total
 }
 
+// startAnalysis switches to the target tab and starts its analysis on root.
+func (m Model) startAnalysis(request screens.AnalysisRequest) (tea.Model, tea.Cmd) {
+	found := false
+	for index, descriptor := range m.catalog {
+		if descriptor.ID == request.Target {
+			m.active = index
+			found = true
+			break
+		}
+	}
+	if !found {
+		return m, nil
+	}
+	screen, ok := m.screens[request.Target]
+	if !ok {
+		return m, nil
+	}
+	runner, ok := screen.(screens.AnalysisRunner)
+	if !ok {
+		return m, nil
+	}
+	next, cmd := runner.Analyze(request.Root)
+	m.screens[request.Target] = next
+	return m, cmd
+}
+
 func (m Model) updateActive(msg tea.Msg) (tea.Model, tea.Cmd) {
 	id := m.activeID()
 	next, cmd := m.current().Update(msg)
@@ -290,31 +320,91 @@ func (m Model) renderTabs() string {
 }
 
 func (m Model) renderContent(height int) string {
-	var content string
+	width := maxInt(1, m.width-2)
+	content := m.current().View(m.styles, width, height)
 	if m.showHelp {
-		content = m.renderHelp()
-	} else {
-		content = m.current().View(m.styles, maxInt(1, m.width-2), height)
+		content = overlay.Center(content, m.renderHelp(width), width, height)
 	}
 	return fitLines(content, height)
 }
 
-func (m Model) renderHelp() string {
+func (m Model) renderHelp(width int) string {
+	descriptor, _ := screens.Lookup(m.activeID())
+	boxWidth := width - 6
+	if boxWidth > 74 {
+		boxWidth = 74
+	}
+	if boxWidth < 24 {
+		boxWidth = maxInt(16, width-2)
+	}
+	textWidth := maxInt(12, boxWidth-4)
+
 	lines := []string{
-		m.styles.Title.Render("Keyboard shortcuts"),
+		m.styles.Title.Render(truncateRight("Keyboard shortcuts · "+descriptor.Title, textWidth)),
 		"",
+		m.styles.Muted.Bold(true).Render("Global"),
 	}
-	for _, item := range navigationBindings {
-		lines = append(lines, "  "+
-			m.styles.HelpKey.Render(padRight(item.keys, 20))+" "+
-			m.styles.HelpDesc.Render(item.description))
+	globalKeyWidth := 19
+	globalDescWidth := maxInt(8, textWidth-globalKeyWidth-3)
+	for _, item := range globalBindings {
+		lines = append(lines, m.helpRow(item.keys, item.description, globalKeyWidth, globalDescWidth))
 	}
+
+	bindings := []screens.HelpBinding(nil)
+	if provider, ok := m.current().(screens.HelpProvider); ok {
+		bindings = provider.Bindings()
+	}
+	lines = append(lines, "", m.styles.Muted.Bold(true).Render(descriptor.Title))
+	if len(bindings) == 0 {
+		lines = append(lines, "  "+m.styles.Muted.Render("No screen-specific shortcuts yet."))
+	} else {
+		keyWidth := 16
+		descWidth := 16
+		if textWidth >= 2*(keyWidth+descWidth+3) {
+			lines = append(lines, m.helpGrid(bindings, keyWidth, descWidth)...)
+		} else {
+			descWidth = maxInt(8, textWidth-keyWidth-3)
+			for _, item := range bindings {
+				lines = append(lines, m.helpRow(item.Keys, item.Description, keyWidth, descWidth))
+			}
+		}
+	}
+
 	lines = append(lines,
 		"",
-		m.styles.Muted.Render(truncateRight("Config: "+m.configPath, maxInt(1, m.width-2))),
-		m.styles.Muted.Render(truncateRight("Start path: "+m.startPath, maxInt(1, m.width-2))),
+		m.styles.Muted.Render(truncateRight("? or esc closes this help.", textWidth)),
 	)
-	return strings.Join(lines, "\n")
+	return m.styles.Popup.Width(boxWidth).Render(strings.Join(lines, "\n"))
+}
+
+// helpGrid lays bindings out in two columns, filling the left column first.
+func (m Model) helpGrid(bindings []screens.HelpBinding, keyWidth, descWidth int) []string {
+	rows := (len(bindings) + 1) / 2
+	columnWidth := keyWidth + descWidth + 3
+	lines := make([]string, rows)
+	for index, item := range bindings {
+		row := index % rows
+		cell := m.helpRow(item.Keys, item.Description, keyWidth, descWidth)
+		if index < rows {
+			lines[row] = padVisible(cell, columnWidth)
+		} else {
+			lines[row] += cell
+		}
+	}
+	return lines
+}
+
+func (m Model) helpRow(keys, description string, keyWidth, descWidth int) string {
+	key := padRight(truncateRight(keys, keyWidth), keyWidth)
+	return "  " + m.styles.HelpKey.Render(key) + " " +
+		m.styles.HelpDesc.Render(truncateRight(description, descWidth))
+}
+
+func padVisible(text string, width int) string {
+	if current := lipgloss.Width(text); current < width {
+		return text + strings.Repeat(" ", width-current)
+	}
+	return text
 }
 
 func (m Model) renderFooter() string {

@@ -8,6 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
 	"github.com/MPCodeWriter21/digo-tui/internal/special"
 )
@@ -94,5 +95,43 @@ func TestTempNerdFontsAndKindLabel(t *testing.T) {
 	}
 	if !strings.Contains(view, "modules") {
 		t.Fatalf("modules label missing:\n%s", view)
+	}
+}
+
+func TestTempAnalyzeRestartsRunningScan(t *testing.T) {
+	firstRoot := t.TempDir()
+	secondRoot := t.TempDir()
+
+	screen := NewTemp(TempOptions{Root: firstRoot, UseBuiltinPatterns: true})
+	finder := screen.(TempFinder)
+	next, _ := finder.Analyze(firstRoot)
+	finder = next.(TempFinder)
+	firstRun := finder.state.run
+
+	next, command := finder.Analyze(secondRoot)
+	finder = next.(TempFinder)
+	if command == nil {
+		t.Fatal("second analysis returned no command")
+	}
+	if finder.state.run != firstRun+1 {
+		t.Fatalf("run = %d, want %d", finder.state.run, firstRun+1)
+	}
+	if finder.state.options.Root != secondRoot {
+		t.Fatalf("root = %q, want %q", finder.state.options.Root, secondRoot)
+	}
+
+	stale := tempEvent{run: firstRun, result: &analyzer.TempResult{
+		Groups: []analyzer.TempGroup{{Category: analyzer.TempPatternFiles, Items: []analyzer.TempItem{{Path: "/stale"}}}},
+	}}
+	updated, _ := finder.Update(stale)
+	finder = updated.(TempFinder)
+	if !finder.state.running {
+		t.Fatal("stale result ended the new scan")
+	}
+	if len(finder.state.result.Groups) != 0 {
+		t.Fatalf("stale result was applied: %+v", finder.state.result)
+	}
+	if finder.state.cancel != nil {
+		finder.state.cancel()
 	}
 }

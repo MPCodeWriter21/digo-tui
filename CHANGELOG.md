@@ -43,6 +43,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nerd font icons for files, folders, and recognized directories in the
   Explorer, Temp files, and Duplicates listings, controlled by the new
   `ui.nerd_fonts` setting (default `true`).
+- Explorer analysis menu: `a` runs the duplicate finder or temp-file finder on
+  the focused directory, or the Explorer's current directory when the cursor
+  is on a file. Choosing an entry switches tabs and starts the scan.
+- Per-tab help pages with a floating, bordered popup centered over the current
+  screen. Screens expose their own shortcut lists through `HelpProvider`.
 - Trash package: freedesktop.org trash on Linux, Finder trash on macOS, and the
   Recycle Bin on Windows, with a verified copy fallback across filesystems.
 - Deletion from the Duplicates screen: trash by default, permanent deletion
@@ -53,6 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Help now shows global shortcuts plus the active tab's shortcuts instead of a
+  single shared list, and it overlays the current screen rather than replacing
+  it.
 - Listings now show focus with an accent background and selected rows with a
   compact gutter mark and subtle background, replacing the four-character
   `[ ]` marker. Explorer parent navigation focuses the directory that was just
