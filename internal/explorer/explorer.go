@@ -117,8 +117,17 @@ func ReadDir(dir string, showHidden bool) ([]Entry, error) {
 // Sort orders entries in place. Directories always stay ahead of files; the
 // field and direction apply inside each group. Ties fall back to the name.
 func Sort(entries []Entry, field SortField, descending bool) {
+	SortBy(entries, field, descending, nil)
+}
+
+// SortBy orders entries in place like Sort, but resolves sizes with sizeOf so
+// callers can sort directories by a computed size. A nil sizeOf uses Entry.Size.
+func SortBy(entries []Entry, field SortField, descending bool, sizeOf func(Entry) int64) {
 	if !field.Valid() {
 		field = SortName
+	}
+	if sizeOf == nil {
+		sizeOf = func(entry Entry) int64 { return entry.Size }
 	}
 	sort.SliceStable(entries, func(i, j int) bool {
 		left, right := entries[i], entries[j]
@@ -126,7 +135,7 @@ func Sort(entries []Entry, field SortField, descending bool) {
 			return left.IsDir
 		}
 
-		comparison := compare(left, right, field)
+		comparison := compare(left, right, field, sizeOf)
 		if descending {
 			comparison = -comparison
 		}
@@ -137,13 +146,14 @@ func Sort(entries []Entry, field SortField, descending bool) {
 	})
 }
 
-func compare(left, right Entry, field SortField) int {
+func compare(left, right Entry, field SortField, sizeOf func(Entry) int64) int {
 	switch field {
 	case SortSize:
+		leftSize, rightSize := sizeOf(left), sizeOf(right)
 		switch {
-		case left.Size < right.Size:
+		case leftSize < rightSize:
 			return -1
-		case left.Size > right.Size:
+		case leftSize > rightSize:
 			return 1
 		}
 	case SortModified:

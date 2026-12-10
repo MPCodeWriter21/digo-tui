@@ -164,3 +164,16 @@ func TestParentAndSortCycle(t *testing.T) {
 		t.Fatal("sort cycle is wrong")
 	}
 }
+
+func TestSortByUsesProvidedSizes(t *testing.T) {
+	entries := []Entry{
+		{Name: "small", IsDir: true, Size: 0},
+		{Name: "large", IsDir: true, Size: 0},
+	}
+	sizes := map[string]int64{"small": 10, "large": 900}
+	SortBy(entries, SortSize, false, func(entry Entry) int64 { return sizes[entry.Name] })
+
+	if entries[0].Name != "small" || entries[1].Name != "large" {
+		t.Fatalf("order = %s, %s", entries[0].Name, entries[1].Name)
+	}
+}

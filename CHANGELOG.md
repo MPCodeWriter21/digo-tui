@@ -59,7 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `J` / `K` jump between duplicate groups and temp categories, and `o` reveals
   the focused entry in the desktop file manager.
 - `z` toggles background directory sizes in the Explorer. Sizes fill in as they
-  finish and recalculate after navigation, reload, and hidden-file changes.
+  finish and are cached for the session, so navigation, hidden-file changes, and
+  toggling `z` reuse them; `r` recomputes them.
 - Trash package: freedesktop.org trash on Linux, Finder trash on macOS, and the
   Recycle Bin on Windows, with a verified copy fallback across filesystems.
 - Deletion from the Duplicates screen: trash by default, permanent deletion
@@ -92,6 +93,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Number keys and other printable keys now reach an open input dialog instead
   of switching tabs.
+- Size sorting in the Explorer now uses the computed directory sizes instead of
+  treating every directory as zero.
+- Directory-size progress no longer replaces the entry count in the Explorer
+  status line.
 - Deleting a directory no longer reports `0 B`. The confirmation uses the
   computed directory size and the final status says `empty` when the removed
   tree had no bytes.

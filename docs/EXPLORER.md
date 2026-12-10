@@ -55,8 +55,13 @@ roles and marker rules are documented in [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
 Directory sizes are opt-in because walking a large tree can take time. Press
 `z` to start a background walk for every directory in the listing. Rows show
 `…` while a size is pending, the total when it finishes, and `?` when the walk
-fails. Press `z` again to hide sizes and stop the walks. Navigating, reloading,
-or toggling hidden files recalculates sizes when the mode is on.
+fails. Press `z` again to hide sizes and stop the walks.
+
+Finished sizes are cached for the session. Navigating back, toggling hidden
+files, or toggling `z` off and on reuses them and only walks directories that
+were never measured. Press `r` to reload the listing and recompute sizes after
+files change. Sorting by size (`s`) uses the measured directory sizes and is
+reapplied as each walk finishes.
 
 ## Copying and revealing
 

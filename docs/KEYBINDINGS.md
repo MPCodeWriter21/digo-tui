@@ -34,8 +34,9 @@ shortcuts. Press `?` or `esc` to close it.
 | `r` | Reload the directory |
 
 `z` starts background walks for every directory in the listing. Rows show a
-placeholder until a size is ready. Sizes recalculate after navigation, reload,
-and hidden-file changes.
+placeholder until a size is ready. Finished sizes are cached, so navigation,
+hidden-file changes, and toggling `z` reuse them; only `r` reloads and
+recomputes them. Sorting by size uses the measured directory sizes.
 
 The analysis menu runs the duplicate finder or the temp-file finder on a
 directory without leaving the Explorer. The target is the focused directory,

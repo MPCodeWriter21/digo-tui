@@ -443,3 +443,79 @@ func TestExplorerDeletePopupShowsDirectorySize(t *testing.T) {
 		t.Fatalf("delete popup did not receive the directory size:\n%s", view)
 	}
 }
+
+func TestExplorerSizeCacheSurvivesHiddenToggle(t *testing.T) {
+	root := t.TempDir()
+	writeSizedFile(t, filepath.Join(root, "alpha", "one.bin"), 100)
+	writeExplorerFile(t, filepath.Join(root, ".hidden.txt"), "x")
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, command := screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
+	screen = runCommands(t, screen, command)
+
+	state := screen.(FileExplorer).state
+	if size, ok := state.dirSizes[filepath.Join(root, "alpha")]; !ok || !size.done {
+		t.Fatalf("directory size was not cached: %+v", state.dirSizes)
+	}
+
+	screen, command = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'.'}})
+	if command != nil {
+		t.Fatal("toggling hidden files recalculated cached directory sizes")
+	}
+	if state := screen.(FileExplorer).state; !state.showHidden {
+		t.Fatal("hidden files were not shown")
+	}
+
+	view := screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, "100 B") {
+		t.Fatalf("cached directory size disappeared:\n%s", view)
+	}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
+	screen, command = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
+	if command != nil {
+		t.Fatal("toggling sizes off and on recalculated cached directories")
+	}
+	view = screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, "100 B") {
+		t.Fatalf("cached directory size disappeared after toggling:\n%s", view)
+	}
+}
+
+func TestExplorerSortBySizeUsesDirectorySizes(t *testing.T) {
+	root := t.TempDir()
+	writeSizedFile(t, filepath.Join(root, "a-small", "file.bin"), 10)
+	writeSizedFile(t, filepath.Join(root, "z-big", "file.bin"), 2000)
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, command := screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
+	screen = runCommands(t, screen, command)
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+
+	state := screen.(FileExplorer).state
+	if state.sort != explorer.SortSize {
+		t.Fatalf("sort = %v, want size", state.sort)
+	}
+	if len(state.entries) != 2 {
+		t.Fatalf("entries = %d", len(state.entries))
+	}
+	if state.entries[0].Name != "a-small" || state.entries[1].Name != "z-big" {
+		t.Fatalf("size order = %s, %s", state.entries[0].Name, state.entries[1].Name)
+	}
+}
+
+func TestExplorerSizeSortReappliedWhenSizesArrive(t *testing.T) {
+	root := t.TempDir()
+	writeSizedFile(t, filepath.Join(root, "a-big", "file.bin"), 2000)
+	writeSizedFile(t, filepath.Join(root, "z-small", "file.bin"), 10)
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	screen, command := screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
+	screen = runCommands(t, screen, command)
+
+	state := screen.(FileExplorer).state
+	if state.entries[0].Name != "z-small" || state.entries[1].Name != "a-big" {
+		t.Fatalf("sizes did not reapply the sort: %s, %s", state.entries[0].Name, state.entries[1].Name)
+	}
+}

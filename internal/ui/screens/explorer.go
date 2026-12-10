@@ -51,6 +51,8 @@ type explorerState struct {
 	showSizes  bool
 	sizeRun    int
 	dirSizes   map[string]dirSize
+	sizeActive map[string]struct{}
+	sizeCtx    context.Context
 	sizeCancel context.CancelFunc
 
 	analysisMenu   bool
@@ -106,6 +108,7 @@ func NewExplorer(options ExplorerOptions) Screen {
 		sort:       explorer.SortName,
 		showHidden: options.ShowHidden,
 		dirSizes:   make(map[string]dirSize),
+		sizeActive: make(map[string]struct{}),
 	}
 	if err := state.load(options.Root); err != nil {
 		state.err = err
@@ -157,11 +160,8 @@ func (e FileExplorer) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		return e, nil
 	}
 	if event, ok := msg.(dirSizeEvent); ok {
-		if event.owner == Explorer && event.run == e.state.sizeRun {
-			e.state.dirSizes[event.path] = dirSize{bytes: event.bytes, done: true, err: event.err}
-			if !e.state.sizesPending() {
-				e.state.status = "Directory sizes ready."
-			}
+		if event.owner == Explorer {
+			e.state.applyDirSize(event)
 		}
 		return e, nil
 	}
@@ -241,13 +241,11 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	case "z":
 		state.showSizes = !state.showSizes
 		if !state.showSizes {
+			// Keep the cache: toggling back on should not walk the
+			// directories again. "r" recomputes.
 			state.cancelSizes()
-			state.sizeRun++
-			state.dirSizes = make(map[string]dirSize)
-			state.status = "Directory sizes hidden."
 			return e, nil
 		}
-		state.status = "Calculating directory sizes..."
 		return e, state.requestSizes()
 	case "d", "delete":
 		return e.openDeleteDialog()
@@ -255,11 +253,11 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return e, state.toggleHidden()
 	case "s":
 		state.sort = state.sort.Next()
-		state.sortEntries()
+		state.sortEntriesKeepFocus()
 		state.status = fmt.Sprintf("Sorted by %s (%s).", state.sort.Label(), state.directionLabel())
 	case "S":
 		state.reverse = !state.reverse
-		state.sortEntries()
+		state.sortEntriesKeepFocus()
 		state.status = fmt.Sprintf("Sorted by %s (%s).", state.sort.Label(), state.directionLabel())
 	case "r":
 		return e, state.refresh()
@@ -386,19 +384,20 @@ func (s *explorerState) load(dir string) error {
 	if err != nil {
 		return err
 	}
-	s.cancelSizes()
 	s.cwd = dir
 	s.entries = entries
 	s.cursor = 0
 	s.offset = 0
 	s.selected = make(map[string]struct{})
-	s.dirSizes = make(map[string]dirSize)
 	s.err = nil
 	s.sortEntries()
 	return nil
 }
 
 func (s *explorerState) navigate(dir, focus string) tea.Cmd {
+	if !samePath(dir, s.cwd) {
+		s.cancelSizes()
+	}
 	if err := s.load(dir); err != nil {
 		s.err = err
 		s.status = "Cannot open " + dir + ": " + err.Error()
@@ -422,6 +421,9 @@ func (s *explorerState) focusEntry(path string) {
 }
 
 func (s *explorerState) refresh() tea.Cmd {
+	// An explicit reload is the way to pick up size changes.
+	s.cancelSizes()
+	s.dirSizes = make(map[string]dirSize)
 	if err := s.load(s.cwd); err != nil {
 		s.err = err
 		s.status = "Cannot refresh " + s.cwd + ": " + err.Error()
@@ -431,57 +433,98 @@ func (s *explorerState) refresh() tea.Cmd {
 	return s.requestSizes()
 }
 
-// sizesPending reports whether any visible directory is still being walked.
-func (s *explorerState) sizesPending() bool {
-	for _, size := range s.dirSizes {
-		if !size.done {
-			return true
-		}
-	}
-	return false
-}
-
 // cancelSizes stops any directory walk started for the current listing.
 func (s *explorerState) cancelSizes() {
 	if s.sizeCancel != nil {
 		s.sizeCancel()
-		s.sizeCancel = nil
+	}
+	s.sizeCtx = nil
+	s.sizeCancel = nil
+	s.sizeRun++
+	for path := range s.sizeActive {
+		delete(s.sizeActive, path)
 	}
 }
 
-// requestSizes starts one background walk per visible directory when the user
-// enabled directory sizes.
+// requestSizes starts one background walk per visible directory that has no
+// cached size yet. Completed sizes survive navigation and listing changes, so
+// toggling hidden files only walks directories that were not measured before.
 func (s *explorerState) requestSizes() tea.Cmd {
 	if !s.showSizes {
 		return nil
 	}
-	s.cancelSizes()
-	s.sizeRun++
+	if s.sizeActive == nil {
+		s.sizeActive = make(map[string]struct{})
+	}
+	if s.sizeCtx == nil {
+		s.sizeCtx, s.sizeCancel = context.WithCancel(context.Background())
+	}
+	ctx := s.sizeCtx
 	run := s.sizeRun
-	s.dirSizes = make(map[string]dirSize)
-	ctx, cancel := context.WithCancel(context.Background())
-	s.sizeCancel = cancel
 	commands := make([]tea.Cmd, 0, len(s.entries))
 	for _, entry := range s.entries {
 		if !entry.IsDir || entry.IsSymlink {
 			continue
 		}
+		if size, cached := s.dirSizes[entry.Path]; cached && size.done {
+			continue
+		}
+		if _, active := s.sizeActive[entry.Path]; active {
+			continue
+		}
 		path := entry.Path
-		s.dirSizes[path] = dirSize{}
+		s.sizeActive[path] = struct{}{}
 		commands = append(commands, func() tea.Msg {
 			bytes, err := dirsize.Size(ctx, path)
 			return dirSizeEvent{owner: Explorer, run: run, path: path, bytes: bytes, err: err}
 		})
 	}
 	if len(commands) == 0 {
-		s.status = "No directories to size."
 		return nil
 	}
 	return tea.Batch(commands...)
 }
 
+// applyDirSize records one finished walk. Results from a superseded run are
+// dropped, and a size sort is reapplied so directories move to their place.
+func (s *explorerState) applyDirSize(event dirSizeEvent) {
+	if event.run != s.sizeRun {
+		return
+	}
+	delete(s.sizeActive, event.path)
+	s.dirSizes[event.path] = dirSize{bytes: event.bytes, done: true, err: event.err}
+	if s.sort == explorer.SortSize {
+		s.sortEntriesKeepFocus()
+	}
+}
+
 func (s *explorerState) sortEntries() {
-	explorer.Sort(s.entries, s.sort, s.reverse)
+	explorer.SortBy(s.entries, s.sort, s.reverse, s.effectiveSize)
+}
+
+// sortEntriesKeepFocus reorders the listing and keeps the cursor on the same
+// entry when it is still visible.
+func (s *explorerState) sortEntriesKeepFocus() {
+	focus := ""
+	if entry, ok := s.current(); ok {
+		focus = entry.Path
+	}
+	s.sortEntries()
+	if focus != "" {
+		s.focusEntry(focus)
+	}
+}
+
+// effectiveSize reports the sort size for an entry. Directories without a
+// finished walk sort as zero.
+func (s *explorerState) effectiveSize(entry explorer.Entry) int64 {
+	if !entry.IsDir {
+		return entry.Size
+	}
+	if size, ok := s.dirSizes[entry.Path]; ok && size.done && size.err == nil {
+		return size.bytes
+	}
+	return 0
 }
 
 func (s *explorerState) directionLabel() string {
