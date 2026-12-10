@@ -118,6 +118,8 @@ min_size = 4096
 - [x] Duplicate finder with configurable strategies
 - [ ] Media-title duplicate matching (normalized + optional fuzzy)
 - [x] Temp/useless-file finder
+- [x] Special-directory recognition (git, venvs, editor and browser profiles)
+- [x] Nerd font icons with a config toggle
 - [ ] File-type percentages
 - [ ] Config file (TOML) + settings screen
 - [ ] Batch rename and move with pattern rules

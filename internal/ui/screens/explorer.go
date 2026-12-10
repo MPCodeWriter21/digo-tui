@@ -10,6 +10,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
+	"github.com/MPCodeWriter21/digo-tui/internal/icons"
+	"github.com/MPCodeWriter21/digo-tui/internal/special"
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
@@ -18,6 +20,7 @@ import (
 type ExplorerOptions struct {
 	Root           string
 	ShowHidden     bool
+	NerdFonts      bool
 	SaveShowHidden func(bool) error
 }
 
@@ -446,6 +449,9 @@ func (s *explorerState) renderEntry(styles theme.Styles, width, index int) strin
 	showTime := width >= 66
 	sizeWidth := 9
 	fixed := 6
+	if s.options.NerdFonts {
+		fixed += 2
+	}
 	if showSize {
 		fixed += sizeWidth
 	}
@@ -472,12 +478,25 @@ func (s *explorerState) renderEntry(styles theme.Styles, width, index int) strin
 		nameStyle = styles.Warning
 	}
 
+	tag := ""
+	if entry.Kind != special.None {
+		tag = " " + entry.Kind.Label()
+	}
+	tagWidth := len([]rune(tag))
+
 	builder := strings.Builder{}
 	builder.WriteString(prefix)
 	builder.WriteString(marker)
-	displayName := truncatePlain(name, nameWidth)
+	if s.options.NerdFonts {
+		builder.WriteString(icons.For(entry.Name, entry.IsDir, entry.Kind))
+		builder.WriteString(" ")
+	}
+	displayName := truncatePlain(name, maxInt(4, nameWidth-tagWidth))
 	builder.WriteString(nameStyle.Render(displayName))
-	builder.WriteString(strings.Repeat(" ", maxInt(0, nameWidth-len([]rune(displayName)))))
+	builder.WriteString(strings.Repeat(" ", maxInt(0, nameWidth-tagWidth-len([]rune(displayName)))))
+	if tag != "" {
+		builder.WriteString(styles.Muted.Render(tag))
+	}
 	if showSize {
 		builder.WriteString(styles.Muted.Render(padLeft(sizeLabel(entry), sizeWidth)))
 	}

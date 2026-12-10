@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
+	"github.com/MPCodeWriter21/digo-tui/internal/icons"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
 
@@ -458,5 +459,20 @@ func TestDuplicatesPermanentDeleteRequiresTypedConfirmation(t *testing.T) {
 	}
 	if remaining != 1 {
 		t.Fatalf("remaining files = %d, want 1", remaining)
+	}
+}
+
+func TestDuplicatesNerdFonts(t *testing.T) {
+	screen := NewDuplicates(DuplicateOptions{NerdFonts: true})
+	finder := screen.(DuplicateFinder)
+	finder.state.result = analyzer.DuplicateResult{Groups: []analyzer.DuplicateGroup{{
+		Size:  4,
+		Files: []analyzer.DuplicateFile{{Path: "/a.go", RelPath: "a.go", Name: "a.go"}},
+	}}}
+	finder.state.rows = flattenGroups(finder.state.result.Groups)
+
+	view := screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, icons.File("a.go")) {
+		t.Fatalf("duplicate file icon missing:\n%s", view)
 	}
 }

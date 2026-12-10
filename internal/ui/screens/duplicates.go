@@ -14,6 +14,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
+	"github.com/MPCodeWriter21/digo-tui/internal/icons"
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
@@ -26,6 +27,7 @@ type DuplicateOptions struct {
 	MinSize    int64
 	MaxDepth   int
 	Workers    int
+	NerdFonts  bool
 	// SaveMinSize persists a new minimum size. Nil keeps the change for the
 	// current session only.
 	SaveMinSize func(int64) error
@@ -755,10 +757,19 @@ func (s *duplicateState) renderRow(styles theme.Styles, width int, row duplicate
 		marker = styles.Success.Render("[x] ")
 	}
 	available := width - 6
+	builder := strings.Builder{}
+	builder.WriteString(prefix)
+	builder.WriteString(marker)
+	if s.options.NerdFonts {
+		builder.WriteString(icons.File(file.Name))
+		builder.WriteString(" ")
+		available -= 2
+	}
 	if available < 4 {
 		available = 4
 	}
-	return prefix + marker + styles.Body.Render(truncatePlain(file.RelPath, available))
+	builder.WriteString(styles.Body.Render(truncatePlain(file.RelPath, available)))
+	return builder.String()
 }
 
 func (s *duplicateState) ensureVisible(listHeight int) {

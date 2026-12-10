@@ -69,5 +69,9 @@ Invalid glob patterns are rejected before the scan starts.
 | `space` | Select an item or a whole category |
 | `d` / `delete` | Delete selected items |
 
+With `ui.nerd_fonts` enabled, rows also show file or folder glyphs. A
+recognized directory keeps its role icon and a short label such as `cache`.
+See [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
+
 Deletion uses the shared confirmation dialog: trash by default, permanent
 deletion only after typing `delete`. See [DELETION.md](DELETION.md).

@@ -26,6 +26,8 @@ not read configuration files, and the config package does not import the UI.
 | `internal/config` | TOML schema, defaults, validation, discovery, save. |
 | `internal/analyzer` | Parallel walker, duplicate and temp finders, progress, and results. |
 | `internal/explorer` | Directory listing, sorting, type labels, and parent navigation. |
+| `internal/special` | Directory role detection from names and marker files. |
+| `internal/icons` | Nerd font glyphs for files, folders, and special directories. |
 | `internal/filters` | Include/exclude rules by glob, extension, size, and age. |
 | `internal/trash` | OS trash backends, permanent deletion, and cross-volume moves. |
 | `internal/platform` | OS path helpers (`~` expansion, user config dir). |
@@ -38,7 +40,8 @@ feed those screens.
 The analysis engine and its filter semantics are documented in
 [ANALYSIS.md](ANALYSIS.md). The Explorer is documented in
 [EXPLORER.md](EXPLORER.md), the temp finder in [TEMP_FILES.md](TEMP_FILES.md),
-and deletion modes and platform behaviour in [DELETION.md](DELETION.md).
+special directories and icons in [SPECIAL_DIRS.md](SPECIAL_DIRS.md), and
+deletion modes and platform behaviour in [DELETION.md](DELETION.md).
 
 ## Screen router
 

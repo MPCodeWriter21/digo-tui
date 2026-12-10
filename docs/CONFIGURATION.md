@@ -23,6 +23,7 @@ project-local file wins over the user file.
 | `theme` | string | `"digo-dark"` | Named palette. Unknown names fall back to the default with a warning. |
 | `start_screen` | string | `"explorer"` | Tab opened at startup: `explorer`, `duplicates`, `temp`, `stats`, `settings`. |
 | `ui.show_hidden` | bool | `false` | Show hidden files in listings. |
+| `ui.nerd_fonts` | bool | `true` | Render nerd font icons for entries. Set to `false` on terminals without a patched font. |
 | `analysis.max_depth` | int | `0` | Directory recursion limit; `0` means unlimited. |
 | `analysis.workers` | int | `0` | Scan concurrency; `0` means one worker per CPU. |
 | `duplicates.strategy` | string | `"size-samples"` | `size-samples`, `full-hash`, `full-bytes`, or `name`. |
@@ -40,6 +41,7 @@ start_screen = "explorer"
 
 [ui]
 show_hidden = false
+nerd_fonts = true
 
 [analysis]
 max_depth = 0

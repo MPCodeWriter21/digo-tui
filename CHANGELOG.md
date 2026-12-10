@@ -35,6 +35,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Temp and useless-file finder with broad built-in patterns, user patterns from
   `temp.patterns`, empty files, empty directories, broken symlinks, live scan
   progress, grouped selection, and bulk deletion.
+- Special-directory recognition for git repositories, Python virtual
+  environments, Node and Go and Rust projects, `node_modules`, VS Code
+  configuration, Chrome and Firefox profiles, IPython profiles, Cargo target
+  directories, and cache directories. Explorer and Temp files rows show a short
+  role label.
+- Nerd font icons for files, folders, and recognized directories in the
+  Explorer, Temp files, and Duplicates listings, controlled by the new
+  `ui.nerd_fonts` setting (default `true`).
 - Trash package: freedesktop.org trash on Linux, Finder trash on macOS, and the
   Recycle Bin on Windows, with a verified copy fallback across filesystems.
 - Deletion from the Duplicates screen: trash by default, permanent deletion

@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/MPCodeWriter21/digo-tui/internal/icons"
+	"github.com/MPCodeWriter21/digo-tui/internal/special"
 )
 
 func TestTempScanFlowAndDelete(t *testing.T) {
@@ -70,5 +73,26 @@ func TestTempEmptyView(t *testing.T) {
 	}
 	if !strings.Contains(view, "Patterns: built-in") {
 		t.Fatalf("default pattern mode missing:\n%s", view)
+	}
+}
+
+func TestTempNerdFontsAndKindLabel(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "node_modules"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	screen := NewTemp(TempOptions{Root: root, UseBuiltinPatterns: true, NerdFonts: true})
+	screen, command := screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	for steps := 0; steps < 400 && command != nil; steps++ {
+		screen, command = screen.Update(command())
+	}
+
+	view := screen.View(testStyles(), 100, 24)
+	if !strings.Contains(view, icons.For("node_modules", true, special.NodeModules)) {
+		t.Fatalf("modules icon missing:\n%s", view)
+	}
+	if !strings.Contains(view, "modules") {
+		t.Fatalf("modules label missing:\n%s", view)
 	}
 }

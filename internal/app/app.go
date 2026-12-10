@@ -101,6 +101,7 @@ func Run(opts Options) error {
 		Explorer: screens.ExplorerOptions{
 			Root:           startPath,
 			ShowHidden:     cfg.UI.ShowHidden,
+			NerdFonts:      cfg.UI.NerdFonts,
 			SaveShowHidden: saveShowHidden,
 		},
 		Temp: screens.TempOptions{
@@ -109,6 +110,7 @@ func Run(opts Options) error {
 			Workers:            cfg.Analysis.Workers,
 			UseBuiltinPatterns: cfg.Temp.UseBuiltinPatterns,
 			Patterns:           cfg.Temp.Patterns,
+			NerdFonts:          cfg.UI.NerdFonts,
 		},
 		Duplicates: screens.DuplicateOptions{
 			Root:        startPath,
@@ -117,6 +119,7 @@ func Run(opts Options) error {
 			MinSize:     cfg.Duplicates.MinSize,
 			MaxDepth:    cfg.Analysis.MaxDepth,
 			Workers:     cfg.Analysis.Workers,
+			NerdFonts:   cfg.UI.NerdFonts,
 			SaveMinSize: saveMinSize,
 		},
 	})

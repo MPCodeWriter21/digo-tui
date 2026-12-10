@@ -1,6 +1,6 @@
 # Recognize special directories in listings
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 65
 - TAGS: explorer, analysis, ui
 

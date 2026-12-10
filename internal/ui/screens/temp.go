@@ -11,6 +11,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
+	"github.com/MPCodeWriter21/digo-tui/internal/icons"
+	"github.com/MPCodeWriter21/digo-tui/internal/special"
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
@@ -22,6 +24,7 @@ type TempOptions struct {
 	Workers            int
 	UseBuiltinPatterns bool
 	Patterns           []string
+	NerdFonts          bool
 }
 
 type tempEvent struct {
@@ -565,11 +568,24 @@ func (s *tempState) renderRow(styles theme.Styles, width int, row tempRow, curso
 	if item.Pattern != "" {
 		name += "  (" + item.Pattern + ")"
 	}
+
+	builder := strings.Builder{}
+	builder.WriteString(prefix)
+	builder.WriteString(marker)
 	available := width - 6
+	if s.options.NerdFonts {
+		builder.WriteString(icons.For(item.Name, item.IsDir, item.Kind))
+		builder.WriteString(" ")
+		available -= 2
+	}
 	if available < 4 {
 		available = 4
 	}
-	return prefix + marker + styles.Body.Render(truncatePlain(name, available))
+	builder.WriteString(styles.Body.Render(truncatePlain(name, available)))
+	if item.Kind != special.None {
+		builder.WriteString(styles.Muted.Render(" " + item.Kind.Label()))
+	}
+	return builder.String()
 }
 
 func (s *tempState) ensureVisible(listHeight int) {

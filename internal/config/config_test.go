@@ -38,6 +38,9 @@ func TestDefaults(t *testing.T) {
 	if !cfg.Temp.UseBuiltinPatterns {
 		t.Fatal("builtin temp patterns should default to true")
 	}
+	if !cfg.UI.NerdFonts {
+		t.Fatal("nerd fonts should default to true")
+	}
 	if !cfg.Delete.UseTrash {
 		t.Fatal("trash deletion should default to true")
 	}
@@ -59,6 +62,9 @@ func TestLoadOverlaysDefaults(t *testing.T) {
 theme = "digo-dark"
 start_screen = "stats"
 
+[ui]
+nerd_fonts = false
+
 [analysis]
 workers = 8
 
@@ -76,6 +82,9 @@ patterns = ["*.foo", "**/cache.tmp"]
 	}
 	if cfg.StartScreen != "stats" {
 		t.Fatalf("start screen = %q", cfg.StartScreen)
+	}
+	if cfg.UI.NerdFonts {
+		t.Fatal("ui.nerd_fonts = false was lost")
 	}
 	if cfg.Analysis.Workers != 8 {
 		t.Fatalf("workers = %d", cfg.Analysis.Workers)

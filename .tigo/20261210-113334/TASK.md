@@ -1,6 +1,6 @@
 # Add nerd font icons with a config toggle
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 60
 - TAGS: ui, config
 

@@ -9,6 +9,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
+	"github.com/MPCodeWriter21/digo-tui/internal/icons"
+	"github.com/MPCodeWriter21/digo-tui/internal/special"
 )
 
 func writeExplorerFile(t *testing.T, path, content string) {
@@ -144,5 +146,35 @@ func TestExplorerDeleteFallsBackToCursor(t *testing.T) {
 	view := screen.View(testStyles(), 100, 20)
 	if !strings.Contains(view, "Move 1 file") {
 		t.Fatalf("cursor fallback did not open the delete dialog:\n%s", view)
+	}
+}
+
+func TestExplorerNerdFontsAndKindLabel(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "main.go"), "package main")
+	writeExplorerFile(t, filepath.Join(root, "repo", ".git", "HEAD"), "x")
+	if err := os.MkdirAll(filepath.Join(root, "repo", ".git", "objects"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	screen := NewExplorer(ExplorerOptions{Root: root, NerdFonts: true})
+	view := screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, icons.For("main.go", false, special.None)) {
+		t.Fatalf("file icon missing:\n%s", view)
+	}
+	if !strings.Contains(view, icons.For("repo", true, special.Git)) {
+		t.Fatalf("git icon missing:\n%s", view)
+	}
+	if !strings.Contains(view, "git") {
+		t.Fatalf("git label missing:\n%s", view)
+	}
+
+	plain := NewExplorer(ExplorerOptions{Root: root})
+	plainView := plain.View(testStyles(), 100, 20)
+	if strings.Contains(plainView, icons.FolderIcon) || strings.Contains(plainView, icons.File("main.go")) {
+		t.Fatalf("icons rendered with nerd fonts off:\n%s", plainView)
+	}
+	if !strings.Contains(plainView, "git") {
+		t.Fatalf("kind label disappeared with nerd fonts off:\n%s", plainView)
 	}
 }

@@ -68,6 +68,7 @@ type Config struct {
 // UIConfig holds presentation settings.
 type UIConfig struct {
 	ShowHidden bool `toml:"show_hidden"`
+	NerdFonts  bool `toml:"nerd_fonts"`
 }
 
 // AnalysisConfig holds scanner defaults.
@@ -103,6 +104,7 @@ func Defaults() Config {
 		StartScreen: defaultStartScreen,
 		UI: UIConfig{
 			ShowHidden: false,
+			NerdFonts:  true,
 		},
 		Analysis: AnalysisConfig{
 			MaxDepth: 0,
