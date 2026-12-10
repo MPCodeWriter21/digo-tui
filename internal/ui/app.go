@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/screens"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
@@ -20,6 +21,7 @@ type Options struct {
 	Styles      theme.Styles
 	StartScreen screens.ID
 	Notice      string
+	Duplicates  screens.DuplicateOptions
 }
 
 // Model is the root Bubble Tea model. It owns the tab catalogue and the
@@ -54,7 +56,18 @@ func New(opts Options) Model {
 	if model.versionLabel == "" {
 		model.versionLabel = "digo"
 	}
+	duplicateOptions := opts.Duplicates
+	if duplicateOptions.Root == "" {
+		duplicateOptions.Root = opts.StartPath
+	}
+	if duplicateOptions.Strategy == "" {
+		duplicateOptions.Strategy = analyzer.DuplicateBySizeSamples
+	}
 	for _, descriptor := range catalog {
+		if descriptor.ID == screens.Duplicates {
+			model.screens[descriptor.ID] = screens.NewDuplicates(duplicateOptions)
+			continue
+		}
 		model.screens[descriptor.ID] = screens.NewPlaceholder(descriptor)
 	}
 	for i, descriptor := range catalog {
@@ -81,10 +94,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	key, ok := msg.(tea.KeyMsg)
 	if !ok {
-		if m.showHelp {
-			return m, nil
-		}
-		return m.updateActive(msg)
+		return m.updateAll(msg)
 	}
 
 	switch key.String() {
@@ -187,6 +197,27 @@ func (m Model) updateActive(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.current().Update(msg)
 	m.screens[id] = next
 	return m, cmd
+}
+
+// updateAll routes non-key messages to every screen, so background scans keep
+// reporting progress while another tab is visible.
+func (m Model) updateAll(msg tea.Msg) (tea.Model, tea.Cmd) {
+	commands := make([]tea.Cmd, 0, len(m.catalog))
+	for _, descriptor := range m.catalog {
+		screen, ok := m.screens[descriptor.ID]
+		if !ok {
+			continue
+		}
+		next, cmd := screen.Update(msg)
+		m.screens[descriptor.ID] = next
+		if cmd != nil {
+			commands = append(commands, cmd)
+		}
+	}
+	if len(commands) == 0 {
+		return m, nil
+	}
+	return m, tea.Batch(commands...)
 }
 
 func (m Model) renderHeader() string {

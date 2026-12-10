@@ -9,6 +9,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
 	"github.com/MPCodeWriter21/digo-tui/internal/config"
 	"github.com/MPCodeWriter21/digo-tui/internal/platform"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui"
@@ -65,6 +66,11 @@ func Run(opts Options) error {
 		notices = append(notices, "config file not found; using defaults")
 	}
 
+	duplicateStrategy, err := analyzer.ParseDuplicateStrategy(string(cfg.Duplicates.Strategy))
+	if err != nil {
+		return fmt.Errorf("invalid duplicate strategy: %w", err)
+	}
+
 	model := ui.New(ui.Options{
 		StartPath:   startPath,
 		ConfigPath:  location.WritePath,
@@ -72,6 +78,14 @@ func Run(opts Options) error {
 		Styles:      theme.NewStyles(palette),
 		StartScreen: startScreen,
 		Notice:      strings.Join(notices, "; "),
+		Duplicates: screens.DuplicateOptions{
+			Root:       startPath,
+			Strategy:   duplicateStrategy,
+			SampleSize: cfg.Duplicates.SampleBytes,
+			MinSize:    cfg.Duplicates.MinSize,
+			MaxDepth:   cfg.Analysis.MaxDepth,
+			Workers:    cfg.Analysis.Workers,
+		},
 	})
 
 	program := tea.NewProgram(model, tea.WithAltScreen())

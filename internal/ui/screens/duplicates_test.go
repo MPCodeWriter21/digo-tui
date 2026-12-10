@@ -1,0 +1,175 @@
+package screens
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
+	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
+)
+
+func testStyles() theme.Styles {
+	return theme.NewStyles(theme.Default())
+}
+
+func TestHumanBytes(t *testing.T) {
+	tests := map[int64]string{
+		0:               "0 B",
+		512:             "512 B",
+		1024:            "1.0 KiB",
+		1536:            "1.5 KiB",
+		1024 * 1024:     "1.0 MiB",
+		3 * 1024 * 1024: "3.0 MiB",
+	}
+	for input, want := range tests {
+		if got := humanBytes(input); got != want {
+			t.Fatalf("humanBytes(%d) = %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestDuplicatesIdleView(t *testing.T) {
+	screen := NewDuplicates(DuplicateOptions{Root: "/tmp/project", Strategy: analyzer.DuplicateBySizeSamples})
+	view := screen.View(testStyles(), 70, 14)
+	if !strings.Contains(view, "Duplicate finder") {
+		t.Fatalf("view missing title:\n%s", view)
+	}
+	if !strings.Contains(view, "Press enter or s to scan") {
+		t.Fatalf("view missing start hint:\n%s", view)
+	}
+	if !strings.Contains(view, "/tmp/project") {
+		t.Fatalf("view missing root:\n%s", view)
+	}
+}
+
+func TestDuplicateStateRenderingAndSelection(t *testing.T) {
+	screen := NewDuplicates(DuplicateOptions{Root: "/tmp/project", Strategy: analyzer.DuplicateByFullHash})
+	finder := screen.(DuplicateFinder)
+
+	finder.state.apply(duplicateEvent{result: &analyzer.DuplicateResult{
+		Candidates: 3,
+		Bytes:      30,
+		Groups: []analyzer.DuplicateGroup{{
+			Size:   10,
+			Wasted: 20,
+			Files: []analyzer.DuplicateFile{
+				{Path: "/tmp/project/a.txt", RelPath: "a.txt", Name: "a.txt", Size: 10},
+				{Path: "/tmp/project/b.txt", RelPath: "b.txt", Name: "b.txt", Size: 10},
+				{Path: "/tmp/project/c.txt", RelPath: "c.txt", Name: "c.txt", Size: 10},
+			},
+		}},
+	}})
+
+	if len(finder.state.rows) != 4 {
+		t.Fatalf("rows = %d, want 4", len(finder.state.rows))
+	}
+	finder.state.cursor = 1
+	finder.state.toggleSelection()
+	count, bytes := finder.state.selectionTotals()
+	if count != 1 || bytes != 10 {
+		t.Fatalf("selection = %d files, %d bytes", count, bytes)
+	}
+
+	view := finder.View(testStyles(), 80, 20)
+	for _, want := range []string{"a.txt", "b.txt", "[x]", "3 files", "20 B wasted"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("view missing %q:\n%s", want, view)
+		}
+	}
+
+	finder.state.cursor = 0
+	finder.state.toggleSelection()
+	count, _ = finder.state.selectionTotals()
+	if count != 3 {
+		t.Fatalf("group toggle selected %d files, want 3", count)
+	}
+}
+
+func TestDuplicatesNavigationClamps(t *testing.T) {
+	screen := NewDuplicates(DuplicateOptions{Root: "/tmp"})
+	finder := screen.(DuplicateFinder)
+	finder.state.rows = []duplicateRow{{group: 0, file: -1}, {group: 0, file: 0}}
+
+	finder.state.move(-1)
+	if finder.state.cursor != 0 {
+		t.Fatalf("cursor = %d, want 0", finder.state.cursor)
+	}
+	finder.state.move(5)
+	if finder.state.cursor != 1 {
+		t.Fatalf("cursor = %d, want 1", finder.state.cursor)
+	}
+}
+
+func TestDuplicatesViewFitsHeight(t *testing.T) {
+	screen := NewDuplicates(DuplicateOptions{Root: "/tmp", Strategy: analyzer.DuplicateByFullHash})
+	finder := screen.(DuplicateFinder)
+	finder.state.apply(duplicateEvent{result: &analyzer.DuplicateResult{
+		Groups: []analyzer.DuplicateGroup{{
+			Size:   1,
+			Wasted: 1,
+			Files: []analyzer.DuplicateFile{
+				{Path: "/tmp/a", RelPath: "a", Size: 1},
+				{Path: "/tmp/b", RelPath: "b", Size: 1},
+			},
+		}},
+	}})
+
+	view := finder.View(testStyles(), 40, 6)
+	if got := strings.Count(view, "\n") + 1; got > 6 {
+		t.Fatalf("view height = %d, want at most 6\n%s", got, view)
+	}
+}
+
+func TestDuplicatesCancelMessage(t *testing.T) {
+	status := formatDuplicateResult(analyzer.DuplicateResult{}, context.Canceled)
+	if !strings.Contains(status, "cancelled") {
+		t.Fatalf("cancel status = %q", status)
+	}
+}
+
+func TestDuplicatesScanFlow(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("duplicate content"), 0o644); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+	}
+
+	screen := NewDuplicates(DuplicateOptions{
+		Root:       root,
+		Strategy:   analyzer.DuplicateByFullHash,
+		MinSize:    1,
+		SampleSize: 0,
+	})
+	screen, cmd := screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	if cmd == nil {
+		t.Fatal("scan key returned no command")
+	}
+
+	for steps := 0; steps < 200 && cmd != nil; steps++ {
+		message := cmd()
+		screen, cmd = screen.Update(message)
+	}
+
+	view := screen.View(testStyles(), 80, 20)
+	if !strings.Contains(view, "a.txt") || !strings.Contains(view, "b.txt") {
+		t.Fatalf("scan results missing:\n%s", view)
+	}
+	if !strings.Contains(view, "1 group,") {
+		t.Fatalf("summary missing group count:\n%s", view)
+	}
+
+	_, command := screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	if command != nil {
+		t.Fatal("delete returned a command although deletion is disabled")
+	}
+	view = screen.View(testStyles(), 80, 20)
+	if !strings.Contains(view, "disabled") {
+		t.Fatalf("delete status missing:\n%s", view)
+	}
+}
