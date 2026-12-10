@@ -1,6 +1,6 @@
 # Bootstrap project skeleton, build tooling, and CI
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 95
 - TAGS: milestone-1, infra
 
