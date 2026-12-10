@@ -26,11 +26,16 @@ shortcuts. Press `?` or `esc` to close it.
 | `Y` | Copy the selected paths, one per line; falls back to the focused path |
 | `A` / `esc` | Select all / clear the selection |
 | `o` | Reveal the focused entry in the file manager |
+| `z` | Show or hide directory sizes |
 | `a` | Open the analysis menu |
 | `d` / `delete` | Delete selected entries |
 | `.` / `H` | Toggle hidden entries |
 | `s` / `S` | Cycle sort / reverse order |
 | `r` | Reload the directory |
+
+`z` starts background walks for every directory in the listing. Rows show a
+placeholder until a size is ready. Sizes recalculate after navigation, reload,
+and hidden-file changes.
 
 The analysis menu runs the duplicate finder or the temp-file finder on a
 directory without leaving the Explorer. The target is the focused directory,
@@ -67,6 +72,22 @@ entry switches to that tab and starts the scan immediately.
 | `J` / `K` | Next / previous category |
 | `o` | Reveal the focused item in the file manager |
 | `d` / `delete` | Delete selected items |
+
+## Delete confirmation
+
+`d` opens a centered confirmation popup over the current screen. It lists the
+selected paths, separates file and directory counts, and shows the total size.
+Directory sizes may finish after the popup opens; the size line updates when
+they do.
+
+| Key | Action |
+| --- | --- |
+| `enter` / `y` | Move the selected items to the trash |
+| `p` | Switch to permanent deletion |
+| `esc` | Cancel |
+
+Permanent deletion uses an error-colored border and requires typing `delete`
+before `enter` confirms.
 
 ## Copying paths
 

@@ -18,6 +18,7 @@ import (
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
 	"github.com/MPCodeWriter21/digo-tui/internal/reveal"
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
+	"github.com/MPCodeWriter21/digo-tui/internal/ui/overlay"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
 
@@ -164,6 +165,12 @@ func (d DuplicateFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		}
 		return d, nil
 	}
+	if event, ok := msg.(deleteSizeEvent); ok {
+		if event.owner == Duplicates && d.state.dialog == event.dialog {
+			event.dialog.applySize(event)
+		}
+		return d, nil
+	}
 	if tick, ok := msg.(duplicateTickMsg); ok {
 		if tick.run == d.state.run {
 			d.state.spinner++
@@ -294,12 +301,12 @@ func (d DuplicateFinder) revealFocused() (Screen, tea.Cmd) {
 
 func (d DuplicateFinder) openDeleteDialog() (Screen, tea.Cmd) {
 	state := d.state
-	paths, bytes := state.selectedFiles()
-	if len(paths) == 0 {
+	targets := state.deleteTargets()
+	if len(targets) == 0 {
 		state.status = "Select files with space before deleting."
 		return d, nil
 	}
-	state.dialog = newDeleteDialog(paths, bytes)
+	state.dialog = newDeleteDialog(targets)
 	return d, nil
 }
 
@@ -475,13 +482,14 @@ func (d DuplicateFinder) confirmDelete() (Screen, tea.Cmd) {
 	state.dialog = nil
 	state.deleting = true
 
-	paths := append([]string(nil), dialog.paths...)
+	paths := dialog.paths()
 	mode := dialog.mode
+	sizes, sizeUnknown := dialog.sizeMap()
 	state.status = fmt.Sprintf("Removing %d files...", len(paths))
 
 	return d, func() tea.Msg {
 		result, err := trash.Delete(context.Background(), paths, mode)
-		return deleteDoneEvent{owner: Duplicates, result: result, err: err, mode: mode}
+		return deleteDoneEvent{owner: Duplicates, result: result, err: err, mode: mode, sizes: sizes, sizeUnknown: sizeUnknown}
 	}
 }
 
@@ -674,21 +682,21 @@ func (s *duplicateState) jumpGroup(delta int) {
 	s.status = "No more groups."
 }
 
-func (s *duplicateState) selectedFiles() ([]string, int64) {
-	var (
-		paths []string
-		bytes int64
-	)
+func (s *duplicateState) deleteTargets() []deleteTarget {
+	targets := make([]deleteTarget, 0, len(s.selected))
 	for _, group := range s.result.Groups {
 		for _, file := range group.Files {
 			if _, ok := s.selected[file.Path]; ok {
-				paths = append(paths, file.Path)
-				bytes += file.Size
+				targets = append(targets, deleteTarget{
+					Path:      file.Path,
+					Size:      file.Size,
+					SizeKnown: true,
+				})
 			}
 		}
 	}
-	sort.Strings(paths)
-	return paths, bytes
+	sort.Slice(targets, func(i, j int) bool { return targets[i].Path < targets[j].Path })
+	return targets
 }
 
 func (s *duplicateState) finishDelete(event deleteDoneEvent) {
@@ -696,15 +704,14 @@ func (s *duplicateState) finishDelete(event deleteDoneEvent) {
 
 	removed := make(map[string]struct{}, len(event.result.Succeeded))
 	var removedBytes int64
+	sizeUnknown := event.sizeUnknown
 	for _, path := range event.result.Succeeded {
 		removed[path] = struct{}{}
 		delete(s.selected, path)
-	}
-	for _, group := range s.result.Groups {
-		for _, file := range group.Files {
-			if _, ok := removed[file.Path]; ok {
-				removedBytes += file.Size
-			}
+		if size, ok := event.sizes[path]; ok {
+			removedBytes += size
+		} else {
+			sizeUnknown = true
 		}
 	}
 
@@ -732,7 +739,7 @@ func (s *duplicateState) finishDelete(event deleteDoneEvent) {
 	if len(removed) == 1 {
 		noun = "file"
 	}
-	status := fmt.Sprintf("%s %d %s (%s).", action, len(removed), noun, humanBytes(removedBytes))
+	status := fmt.Sprintf("%s %d %s (%s).", action, len(removed), noun, deletedSizeLabel(removedBytes, sizeUnknown))
 	if len(event.result.Failed) > 0 {
 		status += fmt.Sprintf(" %d failed: %s", len(event.result.Failed), summarizeFailure(event.result.Failed[0]))
 	}
@@ -837,9 +844,6 @@ func flattenGroups(groups []analyzer.DuplicateGroup) []duplicateRow {
 func (d DuplicateFinder) View(styles theme.Styles, width, height int) string {
 	width = clampWidth(width)
 	state := d.state
-	if state.dialog != nil {
-		return state.dialog.view(styles, width, height, state.options.Root)
-	}
 	if state.minDialog != nil {
 		return d.renderMinSizeDialog(styles, width, height)
 	}
@@ -869,7 +873,11 @@ func (d DuplicateFinder) View(styles theme.Styles, width, height int) string {
 	if len(lines) > height {
 		lines = lines[:maxInt(1, height)]
 	}
-	return strings.Join(lines, "\n")
+	view := strings.Join(lines, "\n")
+	if state.dialog != nil {
+		view = overlay.Center(view, state.dialog.view(styles, width, height), width, height)
+	}
+	return view
 }
 
 func (d DuplicateFinder) renderMinSizeDialog(styles theme.Styles, width, height int) string {

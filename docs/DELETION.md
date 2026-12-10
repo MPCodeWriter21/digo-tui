@@ -11,8 +11,15 @@ selection and confirmation.
 | `ModePermanent` | Remove items immediately. Cannot be undone. |
 
 Trash is the default in the UI. Permanent deletion requires typing `delete` in
-the confirmation dialog. Opening the dialog shows the item count and total size.
-The dialog names every selected file, up to the available height.
+the confirmation dialog. The dialog is a centered popup over the listing, so the
+current selection stays visible around it. It lists every selected path and
+separates the file count from the directory count.
+
+The size line reports known file sizes immediately. Directory sizes are walked
+in the background and fill in when ready; while they are pending the popup says
+so instead of reporting a misleading `0 B`. Sizes that cannot be read are
+reported as unavailable. Trash confirmation uses the warning palette; permanent
+deletion uses the error palette and a red border.
 
 ## API
 

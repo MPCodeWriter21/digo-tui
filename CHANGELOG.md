@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Duplicates, and Temp files screens.
 - `J` / `K` jump between duplicate groups and temp categories, and `o` reveals
   the focused entry in the desktop file manager.
+- `z` toggles background directory sizes in the Explorer. Sizes fill in as they
+  finish and recalculate after navigation, reload, and hidden-file changes.
 - Trash package: freedesktop.org trash on Linux, Finder trash on macOS, and the
   Recycle Bin on Windows, with a verified copy fallback across filesystems.
 - Deletion from the Duplicates screen: trash by default, permanent deletion
@@ -68,6 +70,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Delete confirmation is now a centered popup over the current screen. It lists
+  the selected paths, separates files from directories, fills in directory
+  sizes in the background, uses the warning palette for trash, and uses the
+  error palette for permanent deletion.
 - Help now shows global shortcuts plus the active tab's shortcuts instead of a
   single shared list, and it overlays the current screen rather than replacing
   it.
@@ -86,6 +92,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Number keys and other printable keys now reach an open input dialog instead
   of switching tabs.
+- Deleting a directory no longer reports `0 B`. The confirmation uses the
+  computed directory size and the final status says `empty` when the removed
+  tree had no bytes.
 - Explorer rows keep the full modified time when nerd fonts are enabled, and
   the size, type, and time columns stay aligned for long names, wide
   characters, and sizes from bytes to gibibytes.

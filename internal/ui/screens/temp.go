@@ -16,6 +16,7 @@ import (
 	"github.com/MPCodeWriter21/digo-tui/internal/reveal"
 	"github.com/MPCodeWriter21/digo-tui/internal/special"
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
+	"github.com/MPCodeWriter21/digo-tui/internal/ui/overlay"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
 
@@ -140,6 +141,12 @@ func (t TempFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
 	if event, ok := msg.(deleteDoneEvent); ok {
 		if event.owner == Temp {
 			t.state.finishDelete(event)
+		}
+		return t, nil
+	}
+	if event, ok := msg.(deleteSizeEvent); ok {
+		if event.owner == Temp && t.state.dialog == event.dialog {
+			event.dialog.applySize(event)
 		}
 		return t, nil
 	}
@@ -413,13 +420,13 @@ func togglePath(selected map[string]struct{}, path string) {
 
 func (t TempFinder) openDeleteDialog() (Screen, tea.Cmd) {
 	state := t.state
-	paths, bytes := state.selectedItems()
-	if len(paths) == 0 {
+	targets := state.deleteTargets()
+	if len(targets) == 0 {
 		state.status = "Select items with space before deleting."
 		return t, nil
 	}
-	state.dialog = newDeleteDialog(paths, bytes)
-	return t, nil
+	state.dialog = newDeleteDialog(targets)
+	return t, state.dialog.sizeCommand(Temp)
 }
 
 func (t TempFinder) confirmDelete() (Screen, tea.Cmd) {
@@ -428,13 +435,14 @@ func (t TempFinder) confirmDelete() (Screen, tea.Cmd) {
 	state.dialog = nil
 	state.deleting = true
 
-	paths := append([]string(nil), dialog.paths...)
+	paths := dialog.paths()
 	mode := dialog.mode
+	sizes, sizeUnknown := dialog.sizeMap()
 	state.status = fmt.Sprintf("Removing %d items...", len(paths))
 
 	return t, func() tea.Msg {
 		result, err := trash.Delete(context.Background(), paths, mode)
-		return deleteDoneEvent{owner: Temp, result: result, err: err, mode: mode}
+		return deleteDoneEvent{owner: Temp, result: result, err: err, mode: mode, sizes: sizes, sizeUnknown: sizeUnknown}
 	}
 }
 
@@ -521,36 +529,43 @@ func (s *tempState) jumpCategory(delta int) {
 	s.status = "No more categories."
 }
 
-func (s *tempState) selectedItems() ([]string, int64) {
-	var (
-		paths []string
-		bytes int64
-	)
+func (s *tempState) deleteTargets() []deleteTarget {
+	targets := make([]deleteTarget, 0, len(s.selected))
 	for _, group := range s.result.Groups {
 		for _, item := range group.Items {
-			if _, ok := s.selected[item.Path]; ok {
-				paths = append(paths, item.Path)
-				if !item.IsDir {
-					bytes += item.Size
-				}
+			if _, ok := s.selected[item.Path]; !ok {
+				continue
 			}
+			target := deleteTarget{Path: item.Path, IsDir: item.IsDir}
+			if !item.IsDir {
+				target.Size = item.Size
+				target.SizeKnown = true
+			}
+			targets = append(targets, target)
 		}
 	}
-	sort.Strings(paths)
-	return paths, bytes
+	sort.Slice(targets, func(i, j int) bool { return targets[i].Path < targets[j].Path })
+	return targets
 }
 
 func (s *tempState) finishDelete(event deleteDoneEvent) {
 	s.deleting = false
 
 	removed := make(map[string]struct{}, len(event.result.Succeeded))
+	var removedBytes int64
+	sizeUnknown := event.sizeUnknown
 	for _, path := range event.result.Succeeded {
 		removed[path] = struct{}{}
 		delete(s.selected, path)
+		if size, ok := event.sizes[path]; ok {
+			removedBytes += size
+		} else {
+			sizeUnknown = true
+		}
 	}
 
 	var removedItems int64
-	var removedBytes int64
+	var resultBytes int64
 	groups := make([]analyzer.TempGroup, 0, len(s.result.Groups))
 	for _, group := range s.result.Groups {
 		items := make([]analyzer.TempItem, 0, len(group.Items))
@@ -559,7 +574,7 @@ func (s *tempState) finishDelete(event deleteDoneEvent) {
 			if _, ok := removed[item.Path]; ok {
 				removedItems++
 				if !item.IsDir {
-					removedBytes += item.Size
+					resultBytes += item.Size
 				}
 				continue
 			}
@@ -578,7 +593,7 @@ func (s *tempState) finishDelete(event deleteDoneEvent) {
 	if s.result.Items < 0 {
 		s.result.Items = 0
 	}
-	s.result.Bytes -= removedBytes
+	s.result.Bytes -= resultBytes
 	if s.result.Bytes < 0 {
 		s.result.Bytes = 0
 	}
@@ -596,7 +611,7 @@ func (s *tempState) finishDelete(event deleteDoneEvent) {
 	if removedItems == 1 {
 		noun = "item"
 	}
-	status := fmt.Sprintf("%s %d %s (%s).", action, removedItems, noun, humanBytes(removedBytes))
+	status := fmt.Sprintf("%s %d %s (%s).", action, removedItems, noun, deletedSizeLabel(removedBytes, sizeUnknown))
 	if len(event.result.Failed) > 0 {
 		status += fmt.Sprintf(" %d failed: %s", len(event.result.Failed), summarizeFailure(event.result.Failed[0]))
 	}
@@ -628,9 +643,6 @@ func flattenTempGroups(groups []analyzer.TempGroup) []tempRow {
 func (t TempFinder) View(styles theme.Styles, width, height int) string {
 	width = clampWidth(width)
 	state := t.state
-	if state.dialog != nil {
-		return state.dialog.view(styles, width, height, state.options.Root)
-	}
 
 	lines := []string{
 		styles.Title.Render("Temp files"),
@@ -658,7 +670,11 @@ func (t TempFinder) View(styles theme.Styles, width, height int) string {
 	if len(lines) > height {
 		lines = lines[:maxInt(1, height)]
 	}
-	return strings.Join(lines, "\n")
+	view := strings.Join(lines, "\n")
+	if state.dialog != nil {
+		view = overlay.Center(view, state.dialog.view(styles, width, height), width, height)
+	}
+	return view
 }
 
 func (s *tempState) patternLabel() string {

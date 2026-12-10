@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/MPCodeWriter21/digo-tui/internal/dirsize"
 	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
 	"github.com/MPCodeWriter21/digo-tui/internal/reveal"
@@ -47,8 +48,29 @@ type explorerState struct {
 	dialog   *deleteDialog
 	deleting bool
 
+	showSizes  bool
+	sizeRun    int
+	dirSizes   map[string]dirSize
+	sizeCancel context.CancelFunc
+
 	analysisMenu   bool
 	analysisCursor int
+}
+
+// dirSize is one background directory-size result.
+type dirSize struct {
+	bytes int64
+	done  bool
+	err   error
+}
+
+// dirSizeEvent reports one finished directory walk.
+type dirSizeEvent struct {
+	owner ID
+	run   int
+	path  string
+	bytes int64
+	err   error
 }
 
 type analysisTarget struct {
@@ -83,6 +105,7 @@ func NewExplorer(options ExplorerOptions) Screen {
 		selected:   make(map[string]struct{}),
 		sort:       explorer.SortName,
 		showHidden: options.ShowHidden,
+		dirSizes:   make(map[string]dirSize),
 	}
 	if err := state.load(options.Root); err != nil {
 		state.err = err
@@ -102,6 +125,7 @@ func (e FileExplorer) Bindings() []HelpBinding {
 		{Keys: "j / k", Description: "move down / up"},
 		{Keys: "g / G", Description: "first / last"},
 		{Keys: "space", Description: "select entry"},
+		{Keys: "z", Description: "dir sizes"},
 		{Keys: "y / Y", Description: "copy path(s)"},
 		{Keys: "A / esc", Description: "all / clear"},
 		{Keys: "o", Description: "reveal"},
@@ -129,6 +153,21 @@ func (e FileExplorer) Update(msg tea.Msg) (Screen, tea.Cmd) {
 	if event, ok := msg.(copyDoneEvent); ok {
 		if event.owner == Explorer {
 			e.state.applyCopy(event)
+		}
+		return e, nil
+	}
+	if event, ok := msg.(dirSizeEvent); ok {
+		if event.owner == Explorer && event.run == e.state.sizeRun {
+			e.state.dirSizes[event.path] = dirSize{bytes: event.bytes, done: true, err: event.err}
+			if !e.state.sizesPending() {
+				e.state.status = "Directory sizes ready."
+			}
+		}
+		return e, nil
+	}
+	if event, ok := msg.(deleteSizeEvent); ok {
+		if event.owner == Explorer && e.state.dialog == event.dialog {
+			event.dialog.applySize(event)
 		}
 		return e, nil
 	}
@@ -175,16 +214,15 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return e.activate()
 	case "right", "l":
 		if entry, ok := state.current(); ok && entry.IsDir {
-			state.navigate(entry.Path, "")
+			return e, state.navigate(entry.Path, "")
 		} else if ok {
 			state.status = entry.Name + " is not a directory."
 		}
 	case "left", "h", "backspace":
 		if parent, ok := explorer.Parent(state.cwd); ok {
-			state.navigate(parent, state.cwd)
-		} else {
-			state.status = "Already at the filesystem root."
+			return e, state.navigate(parent, state.cwd)
 		}
+		state.status = "Already at the filesystem root."
 	case " ":
 		state.toggleSelection()
 	case "A":
@@ -200,10 +238,21 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	case "a":
 		state.analysisMenu = true
 		state.analysisCursor = 0
+	case "z":
+		state.showSizes = !state.showSizes
+		if !state.showSizes {
+			state.cancelSizes()
+			state.sizeRun++
+			state.dirSizes = make(map[string]dirSize)
+			state.status = "Directory sizes hidden."
+			return e, nil
+		}
+		state.status = "Calculating directory sizes..."
+		return e, state.requestSizes()
 	case "d", "delete":
 		return e.openDeleteDialog()
 	case ".", "H":
-		state.toggleHidden()
+		return e, state.toggleHidden()
 	case "s":
 		state.sort = state.sort.Next()
 		state.sortEntries()
@@ -213,7 +262,7 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		state.sortEntries()
 		state.status = fmt.Sprintf("Sorted by %s (%s).", state.sort.Label(), state.directionLabel())
 	case "r":
-		state.refresh()
+		return e, state.refresh()
 	}
 	return e, nil
 }
@@ -225,8 +274,7 @@ func (e FileExplorer) activate() (Screen, tea.Cmd) {
 		return e, nil
 	}
 	if entry.IsDir {
-		state.navigate(entry.Path, "")
-		return e, nil
+		return e, state.navigate(entry.Path, "")
 	}
 
 	if err := openExternal(entry.Path); err != nil {
@@ -307,13 +355,13 @@ func (s *explorerState) analysisTarget() string {
 
 func (e FileExplorer) openDeleteDialog() (Screen, tea.Cmd) {
 	state := e.state
-	paths, bytes := state.deleteTargets()
-	if len(paths) == 0 {
+	targets := state.deleteTargets()
+	if len(targets) == 0 {
 		state.status = "Nothing to delete."
 		return e, nil
 	}
-	state.dialog = newDeleteDialog(paths, bytes)
-	return e, nil
+	state.dialog = newDeleteDialog(targets)
+	return e, state.dialog.sizeCommand(Explorer)
 }
 
 func (e FileExplorer) confirmDelete() (Screen, tea.Cmd) {
@@ -322,13 +370,14 @@ func (e FileExplorer) confirmDelete() (Screen, tea.Cmd) {
 	state.dialog = nil
 	state.deleting = true
 
-	paths := append([]string(nil), dialog.paths...)
+	paths := dialog.paths()
 	mode := dialog.mode
+	sizes, sizeUnknown := dialog.sizeMap()
 	state.status = fmt.Sprintf("Removing %d entries...", len(paths))
 
 	return e, func() tea.Msg {
 		result, err := trash.Delete(context.Background(), paths, mode)
-		return deleteDoneEvent{owner: Explorer, result: result, err: err, mode: mode}
+		return deleteDoneEvent{owner: Explorer, result: result, err: err, mode: mode, sizes: sizes, sizeUnknown: sizeUnknown}
 	}
 }
 
@@ -337,26 +386,29 @@ func (s *explorerState) load(dir string) error {
 	if err != nil {
 		return err
 	}
+	s.cancelSizes()
 	s.cwd = dir
 	s.entries = entries
 	s.cursor = 0
 	s.offset = 0
 	s.selected = make(map[string]struct{})
+	s.dirSizes = make(map[string]dirSize)
 	s.err = nil
 	s.sortEntries()
 	return nil
 }
 
-func (s *explorerState) navigate(dir, focus string) {
+func (s *explorerState) navigate(dir, focus string) tea.Cmd {
 	if err := s.load(dir); err != nil {
 		s.err = err
 		s.status = "Cannot open " + dir + ": " + err.Error()
-		return
+		return nil
 	}
 	if focus != "" {
 		s.focusEntry(focus)
 	}
 	s.status = fmt.Sprintf("%d entries.", len(s.entries))
+	return s.requestSizes()
 }
 
 // focusEntry puts the cursor on path when it is present in the listing.
@@ -369,13 +421,63 @@ func (s *explorerState) focusEntry(path string) {
 	}
 }
 
-func (s *explorerState) refresh() {
+func (s *explorerState) refresh() tea.Cmd {
 	if err := s.load(s.cwd); err != nil {
 		s.err = err
 		s.status = "Cannot refresh " + s.cwd + ": " + err.Error()
-		return
+		return nil
 	}
 	s.status = fmt.Sprintf("%d entries.", len(s.entries))
+	return s.requestSizes()
+}
+
+// sizesPending reports whether any visible directory is still being walked.
+func (s *explorerState) sizesPending() bool {
+	for _, size := range s.dirSizes {
+		if !size.done {
+			return true
+		}
+	}
+	return false
+}
+
+// cancelSizes stops any directory walk started for the current listing.
+func (s *explorerState) cancelSizes() {
+	if s.sizeCancel != nil {
+		s.sizeCancel()
+		s.sizeCancel = nil
+	}
+}
+
+// requestSizes starts one background walk per visible directory when the user
+// enabled directory sizes.
+func (s *explorerState) requestSizes() tea.Cmd {
+	if !s.showSizes {
+		return nil
+	}
+	s.cancelSizes()
+	s.sizeRun++
+	run := s.sizeRun
+	s.dirSizes = make(map[string]dirSize)
+	ctx, cancel := context.WithCancel(context.Background())
+	s.sizeCancel = cancel
+	commands := make([]tea.Cmd, 0, len(s.entries))
+	for _, entry := range s.entries {
+		if !entry.IsDir || entry.IsSymlink {
+			continue
+		}
+		path := entry.Path
+		s.dirSizes[path] = dirSize{}
+		commands = append(commands, func() tea.Msg {
+			bytes, err := dirsize.Size(ctx, path)
+			return dirSizeEvent{owner: Explorer, run: run, path: path, bytes: bytes, err: err}
+		})
+	}
+	if len(commands) == 0 {
+		s.status = "No directories to size."
+		return nil
+	}
+	return tea.Batch(commands...)
 }
 
 func (s *explorerState) sortEntries() {
@@ -471,38 +573,45 @@ func (s *explorerState) applyCopy(event copyDoneEvent) {
 	s.err = nil
 }
 
-func (s *explorerState) deleteTargets() ([]string, int64) {
+func (s *explorerState) deleteTargets() []deleteTarget {
 	if len(s.selected) > 0 {
-		paths := make([]string, 0, len(s.selected))
-		var bytes int64
+		targets := make([]deleteTarget, 0, len(s.selected))
 		for _, entry := range s.entries {
 			if _, ok := s.selected[entry.Path]; !ok {
 				continue
 			}
-			paths = append(paths, entry.Path)
-			if !entry.IsDir {
-				bytes += entry.Size
-			}
+			targets = append(targets, s.deleteTarget(entry))
 		}
-		return paths, bytes
+		return targets
 	}
 
 	entry, ok := s.current()
 	if !ok {
-		return nil, 0
+		return nil
 	}
-	if entry.IsDir {
-		return []string{entry.Path}, 0
-	}
-	return []string{entry.Path}, entry.Size
+	return []deleteTarget{s.deleteTarget(entry)}
 }
 
-func (s *explorerState) toggleHidden() {
+func (s *explorerState) deleteTarget(entry explorer.Entry) deleteTarget {
+	target := deleteTarget{Path: entry.Path, IsDir: entry.IsDir}
+	if !entry.IsDir {
+		target.Size = entry.Size
+		target.SizeKnown = true
+		return target
+	}
+	if size, ok := s.dirSizes[entry.Path]; ok && size.done && size.err == nil {
+		target.Size = size.bytes
+		target.SizeKnown = true
+	}
+	return target
+}
+
+func (s *explorerState) toggleHidden() tea.Cmd {
 	s.showHidden = !s.showHidden
 	if err := s.load(s.cwd); err != nil {
 		s.err = err
 		s.status = "Cannot reload " + s.cwd + ": " + err.Error()
-		return
+		return nil
 	}
 
 	status := "Hidden files are shown."
@@ -517,6 +626,7 @@ func (s *explorerState) toggleHidden() {
 		}
 	}
 	s.status = status
+	return s.requestSizes()
 }
 
 func (s *explorerState) finishDelete(event deleteDoneEvent) {
@@ -524,16 +634,19 @@ func (s *explorerState) finishDelete(event deleteDoneEvent) {
 
 	removed := make(map[string]struct{}, len(event.result.Succeeded))
 	var removedBytes int64
+	sizeUnknown := event.sizeUnknown
 	for _, path := range event.result.Succeeded {
 		removed[path] = struct{}{}
 		delete(s.selected, path)
+		if size, ok := event.sizes[path]; ok {
+			removedBytes += size
+		} else {
+			sizeUnknown = true
+		}
 	}
 	kept := s.entries[:0]
 	for _, entry := range s.entries {
 		if _, ok := removed[entry.Path]; ok {
-			if !entry.IsDir {
-				removedBytes += entry.Size
-			}
 			continue
 		}
 		kept = append(kept, entry)
@@ -551,7 +664,7 @@ func (s *explorerState) finishDelete(event deleteDoneEvent) {
 	if len(removed) == 1 {
 		noun = "entry"
 	}
-	status := fmt.Sprintf("%s %d %s (%s).", action, len(removed), noun, humanBytes(removedBytes))
+	status := fmt.Sprintf("%s %d %s (%s).", action, len(removed), noun, deletedSizeLabel(removedBytes, sizeUnknown))
 	if len(event.result.Failed) > 0 {
 		status += fmt.Sprintf(" %d failed: %s", len(event.result.Failed), summarizeFailure(event.result.Failed[0]))
 	}
@@ -572,9 +685,6 @@ func (s *explorerState) finishDelete(event deleteDoneEvent) {
 func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 	width = clampWidth(width)
 	state := e.state
-	if state.dialog != nil {
-		return state.dialog.view(styles, width, height, state.cwd)
-	}
 
 	lines := []string{
 		styles.Title.Render("Explorer"),
@@ -607,7 +717,9 @@ func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 		lines = lines[:maxInt(1, height)]
 	}
 	view := strings.Join(lines, "\n")
-	if state.analysisMenu {
+	if state.dialog != nil {
+		view = overlay.Center(view, state.dialog.view(styles, width, height), width, height)
+	} else if state.analysisMenu {
 		view = overlay.Center(view, e.renderAnalysisMenu(styles, width), width, height)
 	}
 	return view
@@ -764,13 +876,23 @@ func (s *explorerState) renderEntry(styles theme.Styles, width, index int) strin
 	return builder.String()
 }
 
-// sizeLabel returns the row size. Directories have no cheap size, so they show
-// a dash.
+// sizeLabel returns the row size. Directories show a placeholder or their
+// background-computed size after the user enables sizes with z.
 func (s *explorerState) sizeLabel(entry explorer.Entry) string {
-	if entry.IsDir {
+	if !entry.IsDir {
+		return humanBytes(entry.Size)
+	}
+	if !s.showSizes {
 		return "-"
 	}
-	return humanBytes(entry.Size)
+	size, ok := s.dirSizes[entry.Path]
+	if !ok || !size.done {
+		return "…"
+	}
+	if size.err != nil {
+		return "?"
+	}
+	return humanBytes(size.bytes)
 }
 
 // truncateWidth cuts text to width display cells and marks the cut with an
@@ -811,7 +933,7 @@ func (s *explorerState) footerText() string {
 	if s.deleting {
 		return "Deletion in progress..."
 	}
-	hints := "j/k move  enter open  space select  a analyze  y copy  o reveal  d delete"
+	hints := "j/k move  enter open  space select  a analyze  y copy  o reveal  z sizes  d delete"
 	if len(s.selected) > 0 {
 		hints += fmt.Sprintf("  selected: %d", len(s.selected))
 	}

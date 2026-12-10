@@ -391,7 +391,7 @@ func TestDuplicatesScanFlow(t *testing.T) {
 		t.Fatal("opening the delete dialog returned a command")
 	}
 	view = screen.View(testStyles(), 80, 20)
-	if !strings.Contains(view, "Move 2 files") {
+	if !strings.Contains(view, "Move to trash?") || !strings.Contains(view, "2 files") {
 		t.Fatalf("delete dialog missing:\n%s", view)
 	}
 	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEsc})
@@ -425,7 +425,7 @@ func TestDuplicatesPermanentDeleteRequiresTypedConfirmation(t *testing.T) {
 	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
 
 	view := screen.View(testStyles(), 80, 20)
-	if !strings.Contains(view, "Permanently delete 1 file") {
+	if !strings.Contains(view, "Permanently delete?") || !strings.Contains(view, "1 file") {
 		t.Fatalf("permanent dialog missing:\n%s", view)
 	}
 

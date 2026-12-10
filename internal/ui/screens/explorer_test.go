@@ -153,7 +153,7 @@ func TestExplorerDeleteFallsBackToCursor(t *testing.T) {
 	screen := NewExplorer(ExplorerOptions{Root: root})
 	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
 	view := screen.View(testStyles(), 100, 20)
-	if !strings.Contains(view, "Move 1 file") {
+	if !strings.Contains(view, "Move to trash?") || !strings.Contains(view, "1 file") {
 		t.Fatalf("cursor fallback did not open the delete dialog:\n%s", view)
 	}
 }
@@ -364,5 +364,82 @@ func TestExplorerRowAlignment(t *testing.T) {
 				t.Fatalf("nerd=%v width=%d dated rows = %d, want %d", nerdFonts, width, datedRows, len(files)+2)
 			}
 		}
+	}
+}
+
+func runCommands(t *testing.T, screen Screen, command tea.Cmd) Screen {
+	t.Helper()
+	queue := []tea.Cmd{command}
+	for steps := 0; steps < 1000 && len(queue) > 0; steps++ {
+		next := queue[0]
+		queue = queue[1:]
+		if next == nil {
+			continue
+		}
+		message := next()
+		if batch, ok := message.(tea.BatchMsg); ok {
+			queue = append(queue, batch...)
+			continue
+		}
+		var follow tea.Cmd
+		screen, follow = screen.Update(message)
+		if follow != nil {
+			queue = append(queue, follow)
+		}
+	}
+	return screen
+}
+
+func TestExplorerDirectorySizesToggle(t *testing.T) {
+	root := t.TempDir()
+	writeSizedFile(t, filepath.Join(root, "alpha", "one.bin"), 100)
+	writeSizedFile(t, filepath.Join(root, "alpha", "two.bin"), 200)
+	writeSizedFile(t, filepath.Join(root, "beta.txt"), 5)
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, command := screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
+	if command == nil {
+		t.Fatal("z returned no size commands")
+	}
+	screen = runCommands(t, screen, command)
+
+	view := screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, "300 B") {
+		t.Fatalf("directory size missing:\n%s", view)
+	}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
+	view = screen.View(testStyles(), 100, 20)
+	if strings.Contains(view, "300 B") {
+		t.Fatalf("directory size stayed visible after z:\n%s", view)
+	}
+}
+
+func TestExplorerDeletePopupShowsDirectorySize(t *testing.T) {
+	root := t.TempDir()
+	writeSizedFile(t, filepath.Join(root, "alpha", "one.bin"), 100)
+	writeSizedFile(t, filepath.Join(root, "beta.txt"), 5)
+
+	screen := NewExplorer(ExplorerOptions{Root: root})
+	screen, command := screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	if command == nil {
+		t.Fatal("delete dialog returned no size command for a directory")
+	}
+
+	view := screen.View(testStyles(), 100, 40)
+	if !strings.Contains(view, "Move to trash?") || !strings.Contains(view, "1 directory") {
+		t.Fatalf("delete popup summary missing:\n%s", view)
+	}
+	if !strings.Contains(view, "Calculating directory sizes") {
+		t.Fatalf("delete popup did not mark directory size as pending:\n%s", view)
+	}
+	if !strings.Contains(view, "beta.txt") {
+		t.Fatalf("underlying listing was not visible:\n%s", view)
+	}
+
+	screen = runCommands(t, screen, command)
+	view = screen.View(testStyles(), 100, 40)
+	if !strings.Contains(view, "100 B") {
+		t.Fatalf("delete popup did not receive the directory size:\n%s", view)
 	}
 }

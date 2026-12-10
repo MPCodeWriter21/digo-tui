@@ -8,7 +8,8 @@ The Explorer lists one directory at a time. Listing logic lives in
 Each row shows:
 
 - A selection marker and the entry name. Directories end with `/`.
-- Size (`-` for directories).
+- Size. Directories show `-` until sizes are enabled, then a placeholder and
+  their total size.
 - Modified time when the terminal is wide enough.
 - A type label: `dir`, `file`, `link`, `link!` for broken links, or the
   upper-case extension.
@@ -41,12 +42,21 @@ roles and marker rules are documented in [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
 | `y` / `Y` | Copy the focused path / selected paths |
 | `A` / `esc` | Select all / clear the selection |
 | `o` | Reveal the focused entry in the file manager |
+| `z` | Show or hide directory sizes |
 | `a` | Open the analysis menu |
 | `d` / `delete` | Delete selected entries, or the cursor entry |
 | `.` / `H` | Toggle hidden entries and save `ui.show_hidden` |
 | `s` | Cycle sort: name, size, modified |
 | `S` | Toggle ascending and descending |
 | `r` | Reload the current directory |
+
+## Directory sizes
+
+Directory sizes are opt-in because walking a large tree can take time. Press
+`z` to start a background walk for every directory in the listing. Rows show
+`…` while a size is pending, the total when it finishes, and `?` when the walk
+fails. Press `z` again to hide sizes and stop the walks. Navigating, reloading,
+or toggling hidden files recalculates sizes when the mode is on.
 
 ## Copying and revealing
 
@@ -85,7 +95,12 @@ reported in the status line.
 `space` marks entries. The focused row uses an accent background and a `›`
 cursor. Marked rows use a subtle background and a `▌` gutter mark, so focus and
 selection stay distinct even on the same row. `d` deletes every marked entry,
-or the entry under the cursor when nothing is marked. Deletion uses the shared confirmation dialog:
+or the entry under the cursor when nothing is marked.
+
+Deletion opens a centered popup over the listing. It lists the affected paths,
+separates file and directory counts, and shows the total size while directory
+walks finish. Trash confirmation uses the warning color; permanent deletion
+uses the error color.
 
 - `enter` or `y` moves the entries to the OS trash.
 - `p` switches to permanent deletion, which then requires typing `delete`.
