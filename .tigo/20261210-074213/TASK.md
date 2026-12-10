@@ -1,6 +1,6 @@
 # Implement file-type statistics screen
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 65
 - TAGS: analysis, ui, stats
 
