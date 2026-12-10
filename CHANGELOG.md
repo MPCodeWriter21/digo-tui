@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - File explorer with size, modified time, and type columns, name/size/modified
   sorting, hidden-file toggle saved to the config, parent navigation, external
   file opening, selection, and confirmed trash/permanent deletion.
+- Temp and useless-file finder with broad built-in patterns, user patterns from
+  `temp.patterns`, empty files, empty directories, broken symlinks, live scan
+  progress, grouped selection, and bulk deletion.
 - Trash package: freedesktop.org trash on Linux, Finder trash on macOS, and the
   Recycle Bin on Windows, with a verified copy fallback across filesystems.
 - Deletion from the Duplicates screen: trash by default, permanent deletion

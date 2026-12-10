@@ -117,7 +117,7 @@ min_size = 4096
 - [x] Analysis engine (walker + filters)
 - [x] Duplicate finder with configurable strategies
 - [ ] Media-title duplicate matching (normalized + optional fuzzy)
-- [ ] Temp/useless-file finder
+- [x] Temp/useless-file finder
 - [ ] File-type percentages
 - [ ] Config file (TOML) + settings screen
 - [ ] Batch rename and move with pattern rules

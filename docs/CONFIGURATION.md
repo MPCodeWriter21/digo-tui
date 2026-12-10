@@ -29,6 +29,7 @@ project-local file wins over the user file.
 | `duplicates.sample_bytes` | int | `4096` | Bytes sampled from the start and end of a file. |
 | `duplicates.min_size` | int | `4096` | Files smaller than this are skipped by the walker and never compared. |
 | `temp.use_builtin_patterns` | bool | `true` | Include the built-in temp and backup patterns. |
+| `temp.patterns` | string list | `[]` | Extra glob patterns. Patterns without a slash match names; patterns with a slash match relative paths. |
 | `delete.use_trash` | bool | `true` | Send deletions to the OS trash instead of deleting permanently. |
 
 ## Example
@@ -51,6 +52,7 @@ min_size = 4096
 
 [temp]
 use_builtin_patterns = true
+patterns = ["*.cache", "**/scratch/*"]
 
 [delete]
 use_trash = true

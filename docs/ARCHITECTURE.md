@@ -24,7 +24,7 @@ not read configuration files, and the config package does not import the UI.
 | `internal/ui/screens` | Tab catalogue and the `Screen` interface. |
 | `internal/ui/theme` | Named palettes and the styles derived from them. |
 | `internal/config` | TOML schema, defaults, validation, discovery, save. |
-| `internal/analyzer` | Parallel walker, entry model, progress, and results. |
+| `internal/analyzer` | Parallel walker, duplicate and temp finders, progress, and results. |
 | `internal/explorer` | Directory listing, sorting, type labels, and parent navigation. |
 | `internal/filters` | Include/exclude rules by glob, extension, size, and age. |
 | `internal/trash` | OS trash backends, permanent deletion, and cross-volume moves. |
@@ -37,8 +37,8 @@ feed those screens.
 
 The analysis engine and its filter semantics are documented in
 [ANALYSIS.md](ANALYSIS.md). The Explorer is documented in
-[EXPLORER.md](EXPLORER.md), and deletion modes and platform behaviour in
-[DELETION.md](DELETION.md).
+[EXPLORER.md](EXPLORER.md), the temp finder in [TEMP_FILES.md](TEMP_FILES.md),
+and deletion modes and platform behaviour in [DELETION.md](DELETION.md).
 
 ## Screen router
 

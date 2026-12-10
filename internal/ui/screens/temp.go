@@ -1,0 +1,648 @@
+package screens
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
+	"github.com/MPCodeWriter21/digo-tui/internal/trash"
+	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
+)
+
+// TempOptions configure the temp-file finder screen.
+type TempOptions struct {
+	Root               string
+	MaxDepth           int
+	Workers            int
+	UseBuiltinPatterns bool
+	Patterns           []string
+}
+
+type tempEvent struct {
+	progress *analyzer.TempProgress
+	result   *analyzer.TempResult
+	err      error
+}
+
+type tempRow struct {
+	group int
+	item  int // -1 for a category header
+}
+
+// tempTickMsg keeps the spinner moving between engine progress snapshots.
+type tempTickMsg struct{}
+
+type tempState struct {
+	options TempOptions
+	events  chan tea.Msg
+
+	running  bool
+	spinner  int
+	cancel   context.CancelFunc
+	progress analyzer.TempProgress
+	result   analyzer.TempResult
+	err      error
+	status   string
+
+	rows     []tempRow
+	cursor   int
+	offset   int
+	selected map[string]struct{}
+
+	dialog   *deleteDialog
+	deleting bool
+}
+
+// TempFinder is the temp and useless-file finder screen.
+type TempFinder struct {
+	state *tempState
+}
+
+// NewTemp builds the temp-file finder screen.
+func NewTemp(options TempOptions) Screen {
+	if options.MaxDepth < 0 {
+		options.MaxDepth = 0
+	}
+	return TempFinder{state: &tempState{
+		options:  options,
+		events:   make(chan tea.Msg, 32),
+		selected: make(map[string]struct{}),
+	}}
+}
+
+// Init implements Screen.
+func (t TempFinder) Init() tea.Cmd { return nil }
+
+// CapturesTextInput reports whether the delete dialog is open.
+func (t TempFinder) CapturesTextInput() bool {
+	return t.state != nil && t.state.dialog != nil
+}
+
+// Update implements Screen.
+func (t TempFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
+	if event, ok := msg.(tempEvent); ok {
+		t.state.apply(event)
+		if t.state.running {
+			return t, waitForTempEvent(t.state.events)
+		}
+		return t, nil
+	}
+	if event, ok := msg.(deleteDoneEvent); ok {
+		if event.owner == Temp {
+			t.state.finishDelete(event)
+		}
+		return t, nil
+	}
+	if _, ok := msg.(tempTickMsg); ok {
+		t.state.spinner++
+		if t.state.running {
+			return t, waitForTempEvent(t.state.events)
+		}
+		return t, nil
+	}
+
+	key, ok := msg.(tea.KeyMsg)
+	if !ok {
+		return t, nil
+	}
+	return t.handleKey(key)
+}
+
+func (t TempFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
+	state := t.state
+	if state.deleting {
+		state.status = "Deletion is in progress..."
+		return t, nil
+	}
+	if state.dialog != nil {
+		switch state.dialog.handleKey(key) {
+		case deleteActionCancel:
+			state.dialog = nil
+			state.status = "Deletion cancelled."
+		case deleteActionConfirm:
+			return t.confirmDelete()
+		}
+		return t, nil
+	}
+
+	switch key.String() {
+	case "enter", "s":
+		if state.running {
+			state.status = "A scan is already running. Press c to cancel it."
+			return t, nil
+		}
+		return t, t.startScan()
+	case "c":
+		if !state.running || state.cancel == nil {
+			state.status = "No scan is running."
+			return t, nil
+		}
+		state.cancel()
+		state.status = "Cancelling the scan..."
+	case "up", "k":
+		state.move(-1)
+	case "down", "j":
+		state.move(1)
+	case "home", "g":
+		state.cursor = 0
+	case "end", "G":
+		if len(state.rows) > 0 {
+			state.cursor = len(state.rows) - 1
+		}
+	case " ":
+		state.toggleSelection()
+	case "d", "delete":
+		return t.openDeleteDialog()
+	}
+	return t, nil
+}
+
+func (t TempFinder) startScan() tea.Cmd {
+	state := t.state
+	if strings.TrimSpace(state.options.Root) == "" {
+		state.status = "No start path. Restart digo inside a directory."
+		return nil
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	state.cancel = cancel
+	state.running = true
+	state.spinner = 0
+	state.err = nil
+	state.result = analyzer.TempResult{}
+	state.rows = nil
+	state.cursor = 0
+	state.offset = 0
+	state.selected = make(map[string]struct{})
+	state.progress = analyzer.TempProgress{Phase: analyzer.TempScanning}
+	state.status = ""
+
+	options := state.options
+	events := state.events
+	done := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(120 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-done:
+				return
+			case <-ticker.C:
+				select {
+				case events <- tempTickMsg{}:
+				default:
+				}
+			}
+		}
+	}()
+
+	go func() {
+		defer close(done)
+		result, err := analyzer.FindTempFiles(ctx, analyzer.TempOptions{
+			Root:               options.Root,
+			MaxDepth:           options.MaxDepth,
+			Workers:            options.Workers,
+			UseBuiltinPatterns: options.UseBuiltinPatterns,
+			Patterns:           options.Patterns,
+			Progress: func(progress analyzer.TempProgress) {
+				snapshot := progress
+				select {
+				case events <- tempEvent{progress: &snapshot}:
+				default:
+				}
+			},
+		})
+		events <- tempEvent{result: &result, err: err}
+	}()
+
+	return waitForTempEvent(events)
+}
+
+func waitForTempEvent(events <-chan tea.Msg) tea.Cmd {
+	return func() tea.Msg {
+		return <-events
+	}
+}
+
+func (s *tempState) apply(event tempEvent) {
+	if event.progress != nil {
+		s.progress = *event.progress
+		s.status = ""
+		return
+	}
+	if event.result == nil {
+		return
+	}
+
+	s.running = false
+	s.cancel = nil
+	s.result = *event.result
+	s.err = event.err
+	s.progress = analyzer.TempProgress{
+		Phase:   analyzer.TempDone,
+		Scanned: s.result.Items,
+		Matched: s.result.Items,
+		Bytes:   s.result.Bytes,
+		Errors:  len(s.result.Errors),
+	}
+	s.rows = flattenTempGroups(s.result.Groups)
+	if s.cursor >= len(s.rows) {
+		s.cursor = maxInt(0, len(s.rows)-1)
+	}
+	s.status = formatTempResult(s.result, s.err)
+}
+
+func (s *tempState) move(delta int) {
+	if len(s.rows) == 0 {
+		return
+	}
+	s.cursor += delta
+	if s.cursor < 0 {
+		s.cursor = 0
+	}
+	if s.cursor >= len(s.rows) {
+		s.cursor = len(s.rows) - 1
+	}
+}
+
+func (s *tempState) toggleSelection() {
+	if len(s.rows) == 0 || s.cursor < 0 || s.cursor >= len(s.rows) {
+		return
+	}
+	row := s.rows[s.cursor]
+	group := s.result.Groups[row.group]
+
+	if row.item >= 0 {
+		path := group.Items[row.item].Path
+		togglePath(s.selected, path)
+		return
+	}
+
+	selectAll := false
+	for _, item := range group.Items {
+		if _, ok := s.selected[item.Path]; !ok {
+			selectAll = true
+			break
+		}
+	}
+	for _, item := range group.Items {
+		if selectAll {
+			s.selected[item.Path] = struct{}{}
+		} else {
+			delete(s.selected, item.Path)
+		}
+	}
+}
+
+func togglePath(selected map[string]struct{}, path string) {
+	if _, ok := selected[path]; ok {
+		delete(selected, path)
+		return
+	}
+	selected[path] = struct{}{}
+}
+
+func (t TempFinder) openDeleteDialog() (Screen, tea.Cmd) {
+	state := t.state
+	paths, bytes := state.selectedItems()
+	if len(paths) == 0 {
+		state.status = "Select items with space before deleting."
+		return t, nil
+	}
+	state.dialog = newDeleteDialog(paths, bytes)
+	return t, nil
+}
+
+func (t TempFinder) confirmDelete() (Screen, tea.Cmd) {
+	state := t.state
+	dialog := state.dialog
+	state.dialog = nil
+	state.deleting = true
+
+	paths := append([]string(nil), dialog.paths...)
+	mode := dialog.mode
+	state.status = fmt.Sprintf("Removing %d items...", len(paths))
+
+	return t, func() tea.Msg {
+		result, err := trash.Delete(context.Background(), paths, mode)
+		return deleteDoneEvent{owner: Temp, result: result, err: err, mode: mode}
+	}
+}
+
+func (s *tempState) selectedItems() ([]string, int64) {
+	var (
+		paths []string
+		bytes int64
+	)
+	for _, group := range s.result.Groups {
+		for _, item := range group.Items {
+			if _, ok := s.selected[item.Path]; ok {
+				paths = append(paths, item.Path)
+				if !item.IsDir {
+					bytes += item.Size
+				}
+			}
+		}
+	}
+	sort.Strings(paths)
+	return paths, bytes
+}
+
+func (s *tempState) finishDelete(event deleteDoneEvent) {
+	s.deleting = false
+
+	removed := make(map[string]struct{}, len(event.result.Succeeded))
+	for _, path := range event.result.Succeeded {
+		removed[path] = struct{}{}
+		delete(s.selected, path)
+	}
+
+	var removedItems int64
+	var removedBytes int64
+	groups := make([]analyzer.TempGroup, 0, len(s.result.Groups))
+	for _, group := range s.result.Groups {
+		items := make([]analyzer.TempItem, 0, len(group.Items))
+		var bytes int64
+		for _, item := range group.Items {
+			if _, ok := removed[item.Path]; ok {
+				removedItems++
+				if !item.IsDir {
+					removedBytes += item.Size
+				}
+				continue
+			}
+			items = append(items, item)
+			if !item.IsDir {
+				bytes += item.Size
+			}
+		}
+		if len(items) == 0 {
+			continue
+		}
+		groups = append(groups, analyzer.TempGroup{Category: group.Category, Items: items, Bytes: bytes})
+	}
+	s.result.Groups = groups
+	s.result.Items -= removedItems
+	if s.result.Items < 0 {
+		s.result.Items = 0
+	}
+	s.result.Bytes -= removedBytes
+	if s.result.Bytes < 0 {
+		s.result.Bytes = 0
+	}
+	s.rows = flattenTempGroups(s.result.Groups)
+	s.offset = 0
+	if s.cursor >= len(s.rows) {
+		s.cursor = maxInt(0, len(s.rows)-1)
+	}
+
+	action := "Moved"
+	if event.mode == trash.ModePermanent {
+		action = "Permanently deleted"
+	}
+	noun := "items"
+	if removedItems == 1 {
+		noun = "item"
+	}
+	status := fmt.Sprintf("%s %d %s (%s).", action, removedItems, noun, humanBytes(removedBytes))
+	if len(event.result.Failed) > 0 {
+		status += fmt.Sprintf(" %d failed: %s", len(event.result.Failed), summarizeFailure(event.result.Failed[0]))
+	}
+	s.err = nil
+	if event.err != nil {
+		status = "Deletion stopped: " + event.err.Error()
+		if removedItems > 0 {
+			status += fmt.Sprintf(" %d items were removed.", removedItems)
+		}
+		s.err = event.err
+	} else if removedItems == 0 && len(event.result.Failed) > 0 {
+		s.err = event.result.Failed[0]
+	}
+	s.status = status
+}
+
+func flattenTempGroups(groups []analyzer.TempGroup) []tempRow {
+	rows := make([]tempRow, 0)
+	for groupIndex, group := range groups {
+		rows = append(rows, tempRow{group: groupIndex, item: -1})
+		for itemIndex := range group.Items {
+			rows = append(rows, tempRow{group: groupIndex, item: itemIndex})
+		}
+	}
+	return rows
+}
+
+// View implements Screen.
+func (t TempFinder) View(styles theme.Styles, width, height int) string {
+	width = clampWidth(width)
+	state := t.state
+	if state.dialog != nil {
+		return state.dialog.view(styles, width, height, state.options.Root)
+	}
+
+	lines := []string{
+		styles.Title.Render("Temp files"),
+		styles.Muted.Render(truncatePlain(fmt.Sprintf("Path: %s  Patterns: %s",
+			state.options.Root, state.patternLabel()), width)),
+	}
+	statusStyle := styles.Body
+	if state.err != nil {
+		statusStyle = styles.Error
+	}
+	lines = append(lines, statusStyle.Render(truncatePlain(state.statusText(width), width)), "")
+
+	if len(state.rows) == 0 {
+		lines = append(lines, t.emptyLines(styles, width)...)
+	} else {
+		listHeight := height - len(lines) - 1
+		if listHeight < 1 {
+			listHeight = 1
+		}
+		state.ensureVisible(listHeight)
+		lines = append(lines, t.renderRows(styles, width, listHeight)...)
+	}
+
+	lines = append(lines, styles.Muted.Render(truncatePlain(state.footerText(), width)))
+	if len(lines) > height {
+		lines = lines[:maxInt(1, height)]
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (s *tempState) patternLabel() string {
+	custom := len(s.options.Patterns)
+	switch {
+	case s.options.UseBuiltinPatterns && custom > 0:
+		return fmt.Sprintf("built-in + %d custom", custom)
+	case s.options.UseBuiltinPatterns:
+		return "built-in"
+	case custom > 0:
+		return fmt.Sprintf("%d custom", custom)
+	default:
+		return "none"
+	}
+}
+
+func (s *tempState) statusText(width int) string {
+	if s.running {
+		frame := duplicateSpinner[s.spinner%len(duplicateSpinner)]
+		barWidth := 20
+		if width < 64 {
+			barWidth = 10
+		}
+		switch s.progress.Phase {
+		case analyzer.TempScanning:
+			return fmt.Sprintf("%s Scanning %s entries · %s matches · %s",
+				frame, formatCount(s.progress.Scanned), formatCount(s.progress.Matched), indeterminateBar(s.spinner, barWidth))
+		case analyzer.TempChecking:
+			return fmt.Sprintf("%s Checking empty directories · %s matches", frame, formatCount(s.progress.Matched))
+		default:
+			return frame + " Scanning..."
+		}
+	}
+	if s.status != "" {
+		return s.status
+	}
+	return "Ready."
+}
+
+func (t TempFinder) emptyLines(styles theme.Styles, width int) []string {
+	if t.state.running {
+		return nil
+	}
+	if t.state.err != nil {
+		return []string{styles.Error.Render(truncatePlain("Scan failed: "+t.state.err.Error(), width))}
+	}
+	return []string{
+		styles.Body.Render("Press enter or s to scan for temp and useless files."),
+		styles.Muted.Render(truncatePlain("Patterns, empty files, empty directories, and broken symlinks are grouped by category.", width)),
+	}
+}
+
+func (t TempFinder) renderRows(styles theme.Styles, width, listHeight int) []string {
+	state := t.state
+	end := state.offset + listHeight
+	if end > len(state.rows) {
+		end = len(state.rows)
+	}
+
+	lines := make([]string, 0, listHeight)
+	for index := state.offset; index < end; index++ {
+		lines = append(lines, state.renderRow(styles, width, state.rows[index], index == state.cursor))
+	}
+	return lines
+}
+
+func (s *tempState) renderRow(styles theme.Styles, width int, row tempRow, cursor bool) string {
+	group := s.result.Groups[row.group]
+	prefix := "  "
+	if cursor {
+		prefix = styles.Accent.Render(">") + " "
+	}
+
+	if row.item < 0 {
+		header := fmt.Sprintf("%s  %d items  %s", group.Category.Label(), len(group.Items), humanBytes(group.Bytes))
+		return prefix + styles.Accent.Render(truncatePlain(header, width-2))
+	}
+
+	item := group.Items[row.item]
+	marker := "[ ] "
+	if _, ok := s.selected[item.Path]; ok {
+		marker = styles.Success.Render("[x] ")
+	}
+	name := item.RelPath
+	if item.IsDir {
+		name += "/"
+	}
+	if item.Pattern != "" {
+		name += "  (" + item.Pattern + ")"
+	}
+	available := width - 6
+	if available < 4 {
+		available = 4
+	}
+	return prefix + marker + styles.Body.Render(truncatePlain(name, available))
+}
+
+func (s *tempState) ensureVisible(listHeight int) {
+	if s.cursor < s.offset {
+		s.offset = s.cursor
+	}
+	if s.cursor >= s.offset+listHeight {
+		s.offset = s.cursor - listHeight + 1
+	}
+	maxOffset := len(s.rows) - listHeight
+	if maxOffset < 0 {
+		maxOffset = 0
+	}
+	if s.offset > maxOffset {
+		s.offset = maxOffset
+	}
+	if s.offset < 0 {
+		s.offset = 0
+	}
+}
+
+func (s *tempState) footerText() string {
+	if s.deleting {
+		return "Deletion is in progress..."
+	}
+	selected, bytes := s.selectionTotals()
+	hints := "enter/s scan  c cancel  j/k move  space select  d delete"
+	if len(s.rows) > 0 {
+		hints += fmt.Sprintf("  selected: %d (%s)", selected, humanBytes(bytes))
+	}
+	return hints
+}
+
+func (s *tempState) selectionTotals() (int, int64) {
+	var (
+		count int
+		bytes int64
+	)
+	for _, group := range s.result.Groups {
+		for _, item := range group.Items {
+			if _, ok := s.selected[item.Path]; ok {
+				count++
+				if !item.IsDir {
+					bytes += item.Size
+				}
+			}
+		}
+	}
+	return count, bytes
+}
+
+func formatTempResult(result analyzer.TempResult, err error) string {
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return "Scan cancelled. Partial results are shown."
+		}
+		return "Scan failed: " + err.Error()
+	}
+	if result.Items == 0 {
+		status := "No temp or useless files found."
+		if len(result.Errors) > 0 {
+			status += fmt.Sprintf(" %d errors were skipped.", len(result.Errors))
+		}
+		return status
+	}
+	categoryWord := "categories"
+	if len(result.Groups) == 1 {
+		categoryWord = "category"
+	}
+	status := fmt.Sprintf("%d items in %d %s (%s). Select items with space, then press d to delete.",
+		result.Items, len(result.Groups), categoryWord, humanBytes(result.Bytes))
+	if len(result.Errors) > 0 {
+		status += fmt.Sprintf(" %d errors were skipped.", len(result.Errors))
+	}
+	return status
+}
