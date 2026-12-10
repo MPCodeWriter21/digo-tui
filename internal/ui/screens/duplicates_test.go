@@ -33,6 +33,121 @@ func TestHumanBytes(t *testing.T) {
 	}
 }
 
+func TestParseSizeInput(t *testing.T) {
+	tests := map[string]int64{
+		"0":       0,
+		"512":     512,
+		"4k":      4 * 1024,
+		"4 KiB":   4 * 1024,
+		"1.5 MiB": 3 * 512 * 1024,
+		"2g":      2 * 1024 * 1024 * 1024,
+		"1024b":   1024,
+	}
+	for input, want := range tests {
+		got, err := parseSizeInput(input)
+		if err != nil {
+			t.Fatalf("parseSizeInput(%q): %v", input, err)
+		}
+		if got != want {
+			t.Fatalf("parseSizeInput(%q) = %d, want %d", input, got, want)
+		}
+	}
+
+	for _, input := range []string{"", "nope", "-1", "1.2.3k"} {
+		if _, err := parseSizeInput(input); err == nil {
+			t.Fatalf("parseSizeInput(%q) was accepted", input)
+		}
+	}
+}
+
+func TestMinSizeDialogFiltersAndSaves(t *testing.T) {
+	var saved int64
+	screen := NewDuplicates(DuplicateOptions{
+		Root:    "/tmp/project",
+		MinSize: 1,
+		SaveMinSize: func(size int64) error {
+			saved = size
+			return nil
+		},
+	})
+	finder := screen.(DuplicateFinder)
+	finder.state.result = analyzer.DuplicateResult{
+		Groups: []analyzer.DuplicateGroup{
+			{
+				Size: 2,
+				Files: []analyzer.DuplicateFile{
+					{Path: "/tmp/project/a.txt", RelPath: "a.txt", Size: 2},
+					{Path: "/tmp/project/b.txt", RelPath: "b.txt", Size: 2},
+				},
+				Wasted: 2,
+			},
+			{
+				Size: 8192,
+				Files: []analyzer.DuplicateFile{
+					{Path: "/tmp/project/big-a.bin", RelPath: "big-a.bin", Size: 8192},
+					{Path: "/tmp/project/big-b.bin", RelPath: "big-b.bin", Size: 8192},
+				},
+				Wasted: 8192,
+			},
+		},
+		Candidates: 4,
+		Bytes:      16388,
+	}
+	finder.state.rows = flattenGroups(finder.state.result.Groups)
+	finder.state.selected["/tmp/project/a.txt"] = struct{}{}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
+	if screen.(DuplicateFinder).state.minDialog == nil {
+		t.Fatal("m did not open the minimum-size dialog")
+	}
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	for _, digit := range "5000" {
+		screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{digit}})
+	}
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+	finder = screen.(DuplicateFinder)
+	if saved != 5000 {
+		t.Fatalf("saved = %d, want 5000", saved)
+	}
+	if finder.state.options.MinSize != 5000 {
+		t.Fatalf("min size = %d, want 5000", finder.state.options.MinSize)
+	}
+	if len(finder.state.result.Groups) != 1 || finder.state.result.Groups[0].Size != 8192 {
+		t.Fatalf("groups after filter = %+v", finder.state.result.Groups)
+	}
+	if _, ok := finder.state.selected["/tmp/project/a.txt"]; ok {
+		t.Fatal("selection of a filtered file was kept")
+	}
+	for _, want := range []string{"Minimum size set to 4.9 KiB", "Hid 1 group", "Saved to the config"} {
+		if !strings.Contains(finder.state.status, want) {
+			t.Fatalf("status missing %q: %q", want, finder.state.status)
+		}
+	}
+}
+
+func TestMinSizeDialogRejectsInvalidInput(t *testing.T) {
+	screen := NewDuplicates(DuplicateOptions{Root: "/tmp/project", MinSize: 4096})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	for _, letter := range "nope" {
+		screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{letter}})
+	}
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+	finder := screen.(DuplicateFinder)
+	if finder.state.minDialog == nil {
+		t.Fatal("invalid input closed the dialog")
+	}
+	view := finder.View(testStyles(), 80, 20)
+	if !strings.Contains(view, "invalid size") {
+		t.Fatalf("invalid size notice missing:\n%s", view)
+	}
+	if finder.state.options.MinSize != 4096 {
+		t.Fatalf("min size changed to %d", finder.state.options.MinSize)
+	}
+}
+
 func TestDuplicatesIdleView(t *testing.T) {
 	screen := NewDuplicates(DuplicateOptions{Root: "/tmp/project", Strategy: analyzer.DuplicateBySizeSamples})
 	view := screen.View(testStyles(), 70, 14)

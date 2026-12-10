@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -25,6 +26,9 @@ type DuplicateOptions struct {
 	MinSize    int64
 	MaxDepth   int
 	Workers    int
+	// SaveMinSize persists a new minimum size. Nil keeps the change for the
+	// current session only.
+	SaveMinSize func(int64) error
 }
 
 type duplicateEvent struct {
@@ -52,6 +56,11 @@ type deleteDoneEvent struct {
 	mode   trash.Mode
 }
 
+type minSizeDialog struct {
+	input  string
+	notice string
+}
+
 // duplicateTickMsg keeps the spinner and indeterminate bar moving between
 // engine progress snapshots.
 type duplicateTickMsg struct{}
@@ -73,8 +82,9 @@ type duplicateState struct {
 	offset   int
 	selected map[string]struct{}
 
-	dialog   *deleteDialog
-	deleting bool
+	dialog    *deleteDialog
+	minDialog *minSizeDialog
+	deleting  bool
 }
 
 // DuplicateFinder is the duplicate-finder screen.
@@ -137,6 +147,9 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	if state.dialog != nil {
 		return d.handleDialogKey(key)
 	}
+	if state.minDialog != nil {
+		return d.handleMinSizeKey(key)
+	}
 
 	switch key.String() {
 	case "enter", "s":
@@ -172,6 +185,13 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return d, nil
 	case "d", "delete":
 		return d.openDeleteDialog()
+	case "m", "min":
+		if state.running {
+			state.status = "Wait for the scan to finish or press c to cancel it."
+			return d, nil
+		}
+		state.minDialog = &minSizeDialog{input: strconv.FormatInt(state.options.MinSize, 10)}
+		return d, nil
 	}
 	return d, nil
 }
@@ -235,6 +255,160 @@ func (d DuplicateFinder) handleDialogKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		dialog.notice = ""
 	}
 	return d, nil
+}
+
+func (d DuplicateFinder) handleMinSizeKey(key tea.KeyMsg) (Screen, tea.Cmd) {
+	state := d.state
+	dialog := state.minDialog
+
+	switch key.String() {
+	case "esc":
+		state.minDialog = nil
+		state.status = "Minimum size unchanged."
+		return d, nil
+	case "enter":
+		return d.applyMinSize()
+	case "backspace":
+		if dialog.input != "" {
+			runes := []rune(dialog.input)
+			dialog.input = string(runes[:len(runes)-1])
+			dialog.notice = ""
+		}
+		return d, nil
+	}
+
+	if key.Type == tea.KeyRunes {
+		dialog.input += string(key.Runes)
+		if len(dialog.input) > 32 {
+			dialog.input = dialog.input[:32]
+		}
+		dialog.notice = ""
+	}
+	return d, nil
+}
+
+func (d DuplicateFinder) applyMinSize() (Screen, tea.Cmd) {
+	state := d.state
+	dialog := state.minDialog
+
+	size, err := parseSizeInput(dialog.input)
+	if err != nil {
+		dialog.notice = err.Error()
+		return d, nil
+	}
+
+	state.minDialog = nil
+	state.options.MinSize = size
+	groups, files, bytes := state.filterBelowMinSize(size)
+
+	status := fmt.Sprintf("Minimum size set to %s.", humanBytes(size))
+	if groups > 0 {
+		fileWord := "files"
+		if files == 1 {
+			fileWord = "file"
+		}
+		groupWord := "groups"
+		if groups == 1 {
+			groupWord = "group"
+		}
+		status += fmt.Sprintf(" Hid %d %s with %d %s (%s) below it.", groups, groupWord, files, fileWord, humanBytes(bytes))
+	} else {
+		status += " The next scan skips smaller files."
+	}
+
+	if state.options.SaveMinSize != nil {
+		if err := state.options.SaveMinSize(size); err != nil {
+			status += " Could not save the config: " + err.Error()
+		} else {
+			status += " Saved to the config."
+		}
+	}
+	state.status = status
+	return d, nil
+}
+
+// filterBelowMinSize drops groups below the new minimum and returns the number
+// of dropped groups, files, and bytes.
+func (s *duplicateState) filterBelowMinSize(minSize int64) (int, int, int64) {
+	groups := make([]analyzer.DuplicateGroup, 0, len(s.result.Groups))
+	var files int
+	var bytes int64
+	for _, group := range s.result.Groups {
+		if group.Size < minSize {
+			for _, file := range group.Files {
+				delete(s.selected, file.Path)
+				files++
+				bytes += file.Size
+			}
+			continue
+		}
+		groups = append(groups, group)
+	}
+
+	droppedGroups := len(s.result.Groups) - len(groups)
+	s.result.Groups = groups
+	s.result.Candidates -= int64(files)
+	if s.result.Candidates < 0 {
+		s.result.Candidates = 0
+	}
+	s.result.Bytes -= bytes
+	if s.result.Bytes < 0 {
+		s.result.Bytes = 0
+	}
+	s.progress.Groups = len(groups)
+	s.rows = flattenGroups(groups)
+	s.offset = 0
+	if s.cursor >= len(s.rows) {
+		s.cursor = maxInt(0, len(s.rows)-1)
+	}
+	return droppedGroups, files, bytes
+}
+
+// parseSizeInput converts a human size such as 4k, 1.5 MiB, or 4096 into bytes.
+func parseSizeInput(value string) (int64, error) {
+	text := strings.ToLower(strings.TrimSpace(value))
+	text = strings.ReplaceAll(text, " ", "")
+	if text == "" {
+		return 0, errors.New(`enter a size, for example "4 MiB"`)
+	}
+
+	units := []struct {
+		suffix string
+		factor float64
+	}{
+		{"kib", 1024},
+		{"mib", 1024 * 1024},
+		{"gib", 1024 * 1024 * 1024},
+		{"tib", 1024 * 1024 * 1024 * 1024},
+		{"kb", 1024},
+		{"mb", 1024 * 1024},
+		{"gb", 1024 * 1024 * 1024},
+		{"tb", 1024 * 1024 * 1024 * 1024},
+		{"k", 1024},
+		{"m", 1024 * 1024},
+		{"g", 1024 * 1024 * 1024},
+		{"t", 1024 * 1024 * 1024 * 1024},
+		{"b", 1},
+	}
+
+	factor := 1.0
+	for _, unit := range units {
+		if strings.HasSuffix(text, unit.suffix) {
+			factor = unit.factor
+			text = strings.TrimSuffix(text, unit.suffix)
+			break
+		}
+	}
+
+	number, err := strconv.ParseFloat(text, 64)
+	if err != nil || math.IsNaN(number) || math.IsInf(number, 0) || number < 0 {
+		return 0, fmt.Errorf("invalid size %q; use bytes or a suffix such as k, MiB, or GB", value)
+	}
+	bytes := number * factor
+	if bytes > float64(math.MaxInt64) {
+		return 0, fmt.Errorf("size %q is too large", value)
+	}
+	return int64(math.Round(bytes)), nil
 }
 
 func (d DuplicateFinder) confirmDelete() (Screen, tea.Cmd) {
@@ -519,10 +693,13 @@ func (d DuplicateFinder) View(styles theme.Styles, width, height int) string {
 	if state.dialog != nil {
 		return d.renderDeleteDialog(styles, width, height)
 	}
+	if state.minDialog != nil {
+		return d.renderMinSizeDialog(styles, width, height)
+	}
 
 	lines := []string{
 		styles.Title.Render("Duplicate finder"),
-		styles.Muted.Render(truncatePlain(fmt.Sprintf("Path: %s  Strategy: %s", state.options.Root, state.options.Strategy), width)),
+		styles.Muted.Render(truncatePlain(fmt.Sprintf("Path: %s  Strategy: %s  Min: %s", state.options.Root, state.options.Strategy, humanBytes(state.options.MinSize)), width)),
 	}
 	statusStyle := styles.Body
 	if state.err != nil {
@@ -542,6 +719,30 @@ func (d DuplicateFinder) View(styles theme.Styles, width, height int) string {
 	}
 
 	lines = append(lines, styles.Muted.Render(truncatePlain(d.state.footerText(), width)))
+	if len(lines) > height {
+		lines = lines[:maxInt(1, height)]
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (d DuplicateFinder) renderMinSizeDialog(styles theme.Styles, width, height int) string {
+	dialog := d.state.minDialog
+
+	lines := []string{
+		styles.Title.Render("Minimum file size"),
+		styles.Muted.Render(truncatePlain(fmt.Sprintf("Current: %s", humanBytes(d.state.options.MinSize)), width)),
+		"",
+		styles.Body.Render(truncatePlain("Ignore files smaller than:", width)),
+		styles.Accent.Render(truncatePlain(dialog.input+"_", width)),
+		"",
+		styles.Muted.Render(truncatePlain("Use bytes or a suffix such as k, KiB, M, or GiB. Zero includes empty files.", width)),
+	}
+
+	if dialog.notice != "" {
+		lines = append(lines, "", styles.Error.Render(truncatePlain(dialog.notice, width)))
+	}
+
+	lines = append(lines, "", styles.Body.Render(truncatePlain("enter apply  esc cancel", width)))
 	if len(lines) > height {
 		lines = lines[:maxInt(1, height)]
 	}
@@ -612,7 +813,7 @@ func (d DuplicateFinder) emptyLines(styles theme.Styles, width int) []string {
 	}
 	return []string{
 		styles.Body.Render("Press enter or s to scan for duplicates."),
-		styles.Muted.Render("Symlinks and hard-link aliases are skipped. Empty files are excluded by default."),
+		styles.Muted.Render(truncatePlain(fmt.Sprintf("Symlinks and hard-link aliases are skipped. Files below %s are ignored; press m to change that.", humanBytes(d.state.options.MinSize)), width)),
 	}
 }
 
@@ -769,7 +970,7 @@ func (s *duplicateState) footerText() string {
 		return "Deletion in progress..."
 	}
 	selected, bytes := s.selectionTotals()
-	hints := "enter/s scan  c cancel  j/k move  space select  d delete"
+	hints := "enter/s scan  c cancel  j/k move  space select  d delete  m min size"
 	if len(s.rows) > 0 {
 		hints += fmt.Sprintf("  selected: %d (%s)", selected, humanBytes(bytes))
 	}
@@ -806,7 +1007,7 @@ func formatDuplicateResult(result analyzer.DuplicateResult, err error) string {
 	if len(result.Groups) == 1 {
 		groupWord = "group"
 	}
-	status := fmt.Sprintf("%d %s, %d files, %s wasted. Delete stays disabled until the trash backend lands.",
+	status := fmt.Sprintf("%d %s, %d files, %s wasted. Select files with space, then press d to delete.",
 		len(result.Groups), groupWord, result.Candidates, humanBytes(result.Wasted()))
 	if len(result.Errors) > 0 {
 		status += fmt.Sprintf(" %d errors were skipped.", len(result.Errors))

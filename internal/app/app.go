@@ -71,6 +71,17 @@ func Run(opts Options) error {
 		return fmt.Errorf("invalid duplicate strategy: %w", err)
 	}
 
+	savedConfig := cfg
+	saveMinSize := func(minSize int64) error {
+		next := savedConfig
+		next.Duplicates.MinSize = minSize
+		if err := config.Save(location.WritePath, next); err != nil {
+			return err
+		}
+		savedConfig = next
+		return nil
+	}
+
 	model := ui.New(ui.Options{
 		StartPath:   startPath,
 		ConfigPath:  location.WritePath,
@@ -79,12 +90,13 @@ func Run(opts Options) error {
 		StartScreen: startScreen,
 		Notice:      strings.Join(notices, "; "),
 		Duplicates: screens.DuplicateOptions{
-			Root:       startPath,
-			Strategy:   duplicateStrategy,
-			SampleSize: cfg.Duplicates.SampleBytes,
-			MinSize:    cfg.Duplicates.MinSize,
-			MaxDepth:   cfg.Analysis.MaxDepth,
-			Workers:    cfg.Analysis.Workers,
+			Root:        startPath,
+			Strategy:    duplicateStrategy,
+			SampleSize:  cfg.Duplicates.SampleBytes,
+			MinSize:     cfg.Duplicates.MinSize,
+			MaxDepth:    cfg.Analysis.MaxDepth,
+			Workers:     cfg.Analysis.Workers,
+			SaveMinSize: saveMinSize,
 		},
 	})
 
