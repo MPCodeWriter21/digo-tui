@@ -121,7 +121,7 @@ sample_bytes = 4096
 - [ ] Batch rename and move with pattern rules
 - [ ] Deep file info panel
 - [ ] Full hardware inventory screen
-- [ ] Trash-safe deletion on all platforms
+- [x] Trash-safe deletion on all platforms
 - [ ] v1.0.0 release binaries (GoReleaser)
 
 Tasks are tracked with [Tigo](https://github.com/MPCodeWriter21/tigo) in
