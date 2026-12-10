@@ -164,12 +164,79 @@ func TestDuplicatesScanFlow(t *testing.T) {
 		t.Fatalf("summary missing group count:\n%s", view)
 	}
 
-	_, command := screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	screen, command := screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
 	if command != nil {
-		t.Fatal("delete returned a command although deletion is disabled")
+		t.Fatal("opening the delete dialog returned a command")
 	}
 	view = screen.View(testStyles(), 80, 20)
-	if !strings.Contains(view, "disabled") {
-		t.Fatalf("delete status missing:\n%s", view)
+	if !strings.Contains(view, "Move 2 files") {
+		t.Fatalf("delete dialog missing:\n%s", view)
+	}
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	view = screen.View(testStyles(), 80, 20)
+	if !strings.Contains(view, "cancelled") {
+		t.Fatalf("cancel status missing:\n%s", view)
+	}
+}
+
+func TestDuplicatesPermanentDeleteRequiresTypedConfirmation(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("same content"), 0o644); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+	}
+
+	screen := NewDuplicates(DuplicateOptions{
+		Root:     root,
+		Strategy: analyzer.DuplicateByFullHash,
+		MinSize:  1,
+	})
+	screen, cmd := screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	for steps := 0; steps < 200 && cmd != nil; steps++ {
+		screen, cmd = screen.Update(cmd())
+	}
+
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyDown})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
+
+	view := screen.View(testStyles(), 80, 20)
+	if !strings.Contains(view, "Permanently delete 1 file") {
+		t.Fatalf("permanent dialog missing:\n%s", view)
+	}
+
+	screen, cmd = screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd != nil {
+		t.Fatal("permanent delete started without the typed confirmation")
+	}
+	view = screen.View(testStyles(), 80, 20)
+	if !strings.Contains(view, `Type "delete" exactly`) {
+		t.Fatalf("typed-confirmation warning missing:\n%s", view)
+	}
+
+	for _, letter := range "delete" {
+		screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{letter}})
+	}
+	screen, cmd = screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("confirmed permanent delete returned no command")
+	}
+	screen, _ = screen.Update(cmd())
+
+	view = screen.View(testStyles(), 80, 20)
+	if !strings.Contains(view, "Permanently deleted 1 file") {
+		t.Fatalf("delete result missing:\n%s", view)
+	}
+	remaining := 0
+	for _, name := range []string{"a.txt", "b.txt"} {
+		if _, err := os.Stat(filepath.Join(root, name)); err == nil {
+			remaining++
+		}
+	}
+	if remaining != 1 {
+		t.Fatalf("remaining files = %d, want 1", remaining)
 	}
 }
