@@ -62,7 +62,8 @@ and even function as a file explorer.
   editing in `$VISUAL` or `$EDITOR`.
 - **Settings screen** — edit theme, start screen, scan depth and workers,
   duplicate and media options, temp patterns, filters, and trash behaviour.
-  Saves validate first and write to the loaded TOML file.
+  Saves validate first and write to the loaded TOML file. `E` opens that file in
+  `$VISUAL`/`$EDITOR` and applies the result without a restart.
 - **Configurable keymap** — rebind the global router and every screen action
   from `[keys]` TOML tables. Startup rejects invalid names and conflicts, and
   the help popup shows the effective keys.

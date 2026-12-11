@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Settings opens the loaded TOML file in `$VISUAL`, then `$EDITOR`, with `E`
+  (configurable as `settings.edit_file`). A missing file is created from the
+  form first, the TUI suspends while the editor runs, and a successful exit
+  reloads the file so keybindings, theme, and screen options apply without a
+  restart. An invalid file keeps the running configuration and reports the
+  parse error. If the form has unsaved edits, the first press asks for
+  confirmation and the second saves the form before opening the file.
 - Overview tab that runs the file summary, duplicate finder, temp finder, and
   special-directory detection on one directory, then reports totals, top file
   types, largest files, duplicate waste, temp items, empty entries, broken

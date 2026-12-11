@@ -196,9 +196,19 @@ func Run(opts Options) error {
 			SaveRules:                 saveRules,
 		},
 		Settings: screens.SettingsOptions{
-			Config:       cfg,
-			Path:         location.WritePath,
-			Save:         saveConfig,
+			Config: cfg,
+			Path:   location.WritePath,
+			Save:   saveConfig,
+			Load: func() (config.Config, error) {
+				reloaded, err := config.Load(location.WritePath)
+				if err != nil {
+					return config.Config{}, err
+				}
+				if err := reloaded.Validate(); err != nil {
+					return config.Config{}, err
+				}
+				return reloaded, nil
+			},
 			Themes:       theme.Names(),
 			StartScreens: screenIDs(),
 		},

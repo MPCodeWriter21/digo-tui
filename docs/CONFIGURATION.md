@@ -146,6 +146,14 @@ analysis = ["w"]
   the loaded file, `r` loads defaults without saving, and `esc` reverts to the
   last saved configuration. Validation errors stay on screen; they never exit
   the app. Theme and start-screen changes take effect on the next start.
+- `E` on Settings opens the loaded file in `$VISUAL`, then `$EDITOR`, falling
+  back to `notepad` on Windows and `vi` when it exists. The file is created from
+  the form when missing, and the TUI resumes on the same screen. A successful
+  exit reloads the file: the keymap, theme, and screen options apply live, while
+  the scan roots and filter sets keep their session values. An invalid file
+  keeps the running configuration and reports the parse error. Unsaved form
+  edits require a second `E`; the form is saved first. Comments in a
+  hand-edited file are not preserved by a later in-app save.
 - The Overview runs the file summary, duplicate finder, and temp finder
   concurrently and splits `analysis.workers` between them. See
   [OVERVIEW.md](OVERVIEW.md).
@@ -153,7 +161,8 @@ analysis = ["w"]
   keep their defaults. Invalid names, duplicate keys, conflicts inside a
   screen, and keys reserved by the global router stop startup with an error.
   `ctrl+c` always quits. The Settings screen shows the keymap as read-only with
-  the config path, and `?` shows the effective bindings.
+  the config path, and `?` shows the effective bindings. The `edit_file` action
+  (default `E`) opens that file in `$VISUAL`/`$EDITOR`.
 - The Duplicates screen saves `duplicates.min_size` immediately when you press
   `m` and apply a value. The same write targets the config file the app loaded
   (`WritePath`), creating it when it does not exist. Its rule editor (`R`)

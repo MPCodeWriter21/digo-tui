@@ -2,6 +2,9 @@ package screens
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -19,6 +22,7 @@ type SettingsOptions struct {
 	Config       config.Config
 	Path         string
 	Save         func(config.Config) error
+	Load         func() (config.Config, error)
 	Themes       []string
 	StartScreens []string
 	Keys         keymap.Map
@@ -27,6 +31,19 @@ type SettingsOptions struct {
 // SettingsSaved reports a configuration that was validated and written.
 type SettingsSaved struct {
 	Config config.Config
+}
+
+// SettingsReloaded reports a configuration file that was edited outside the
+// TUI and parsed again. The router applies the keymap and palette; the Settings
+// form adopts the reloaded values.
+type SettingsReloaded struct {
+	Config config.Config
+	Keys   keymap.Map
+}
+
+// SettingsEditorDone reports that the external editor exited.
+type SettingsEditorDone struct {
+	Err error
 }
 
 // ThemePreview asks the router to apply a palette immediately, so the theme
@@ -94,6 +111,7 @@ type settingsState struct {
 	form     config.Config
 	path     string
 	save     func(config.Config) error
+	load     func() (config.Config, error)
 	themes   []string
 	screens  []string
 	keys     keymap.Map
@@ -108,6 +126,11 @@ type settingsState struct {
 	previewed string
 	// themePicker is open while the theme list is being browsed.
 	themePicker *themePicker
+	// confirmEditor is set when the external editor was requested with an
+	// unsaved form; the second press confirms.
+	confirmEditor bool
+	// editor resolves the editor command; tests replace it.
+	editor func() (string, []string, bool)
 }
 
 // themePicker is a scrollable theme list. Moving the cursor previews the
@@ -131,10 +154,12 @@ func NewSettings(options SettingsOptions) Screen {
 		form:      options.Config,
 		path:      options.Path,
 		save:      options.Save,
+		load:      options.Load,
 		themes:    options.Themes,
 		screens:   options.StartScreens,
 		keys:      options.Keys,
 		previewed: options.Config.Theme,
+		editor:    editorCommand,
 	}}
 }
 
@@ -152,6 +177,7 @@ func (s SettingsScreen) Bindings() []HelpBinding {
 		{Keys: HelpKeys(keys, "settings", "save"), Description: "validate and save"},
 		{Keys: HelpKeys(keys, "settings", "defaults"), Description: "load defaults"},
 		{Keys: HelpKeys(keys, "settings", "revert"), Description: "revert unsaved changes"},
+		{Keys: HelpKeys(keys, "settings", "edit_file"), Description: "open the config file in $EDITOR"},
 	}
 }
 
@@ -160,6 +186,13 @@ func (s SettingsScreen) CapturesTextInput() bool { return s.state != nil && s.st
 
 // Update implements Screen.
 func (s SettingsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
+	switch event := msg.(type) {
+	case SettingsEditorDone:
+		return s.handleEditorDone(event)
+	case SettingsReloaded:
+		s.adoptReloaded(event)
+		return s, nil
+	}
 	key, ok := msg.(tea.KeyMsg)
 	if !ok {
 		return s, nil
@@ -195,6 +228,9 @@ func (s SettingsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 			}
 			state.adjust(field, 1)
 		case settingReadOnly:
+			if field.Key == "keymap" {
+				return s.requestExternalEditor()
+			}
 			state.status = state.keyHint()
 		default:
 			state.startEdit(field)
@@ -223,8 +259,11 @@ func (s SettingsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		state.status = "Defaults loaded. Press s to save them."
 	case "esc":
 		state.form = state.original
+		state.confirmEditor = false
 		state.dropError()
 		state.status = "Reverted to the last saved configuration."
+	case "E":
+		return s.requestExternalEditor()
 	}
 	return s.syncPreview()
 }
@@ -350,6 +389,133 @@ func (s SettingsScreen) handleEditKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		}
 	}
 	return s, nil
+}
+
+// requestExternalEditor opens the configuration file in $VISUAL or $EDITOR.
+// The form is saved first when it holds unsaved edits, so a later save cannot
+// overwrite the external changes. A second press confirms the overwrite.
+func (s SettingsScreen) requestExternalEditor() (Screen, tea.Cmd) {
+	state := s.state
+	if strings.TrimSpace(state.path) == "" {
+		state.status = "This session has no configuration file to edit."
+		return s, nil
+	}
+	resolve := state.editor
+	if resolve == nil {
+		resolve = editorCommand
+	}
+	name, arguments, ok := resolve()
+	if !ok {
+		state.err = fmt.Errorf("no editor")
+		state.status = "Set $VISUAL or $EDITOR to choose an editor."
+		return s, nil
+	}
+
+	var saveCmd tea.Cmd
+	if !reflect.DeepEqual(state.form, state.original) {
+		if !state.confirmEditor {
+			state.confirmEditor = true
+			state.status = "The form has unsaved edits. " + name + " opens the config file and a later save overwrites it. Press " +
+				s.editKey() + " again to save and open the file, or s to save first."
+			return s, nil
+		}
+		saveCmd = s.saveForm()
+		if state.err != nil {
+			state.confirmEditor = false
+			return s, saveCmd
+		}
+	}
+	state.confirmEditor = false
+	state.dropError()
+
+	target := state.path
+	if _, err := os.Stat(target); err != nil {
+		form := state.form
+		if form.Validate() != nil || state.save == nil {
+			form = config.Defaults()
+		}
+		if err := s.writeConfig(form); err != nil {
+			state.err = err
+			state.status = "Could not create " + target + ": " + err.Error()
+			return s, nil
+		}
+	}
+
+	command := exec.Command(name, append(arguments, target)...)
+	state.status = "Opened " + target + " in " + name + "."
+	editorCmd := tea.ExecProcess(command, func(err error) tea.Msg {
+		return SettingsEditorDone{Err: err}
+	})
+	if saveCmd != nil {
+		return s, tea.Batch(saveCmd, editorCmd)
+	}
+	return s, editorCmd
+}
+
+// writeConfig writes one configuration through the save hook.
+func (s SettingsScreen) writeConfig(form config.Config) error {
+	if s.state.save == nil {
+		return fmt.Errorf("no config writer")
+	}
+	return s.state.save(form)
+}
+
+// editKey is the configured key that opens the file, for status messages.
+func (s SettingsScreen) editKey() string {
+	keys := s.state.keys.Keys("settings", "edit_file")
+	if len(keys) == 0 {
+		return "E"
+	}
+	return keys[0]
+}
+
+// handleEditorDone reloads the file after the editor exits.
+func (s SettingsScreen) handleEditorDone(event SettingsEditorDone) (Screen, tea.Cmd) {
+	state := s.state
+	if event.Err != nil {
+		state.err = fmt.Errorf("editor failed: %w", event.Err)
+		state.status = "Editor failed for " + state.path + ": " + event.Err.Error()
+		return s, nil
+	}
+	if state.load == nil {
+		state.status = "Closed the editor for " + state.path + "."
+		return s, nil
+	}
+	reloaded, err := state.load()
+	if err != nil {
+		state.err = fmt.Errorf("invalid config: %w", err)
+		state.status = "Kept the running config. " + state.path + " was not applied: " + err.Error()
+		return s, nil
+	}
+	state.original = reloaded
+	state.form = reloaded
+	state.previewed = reloaded.Theme
+	state.dropError()
+	state.refreshKeys(reloaded)
+	state.status = "Reloaded " + state.path + "."
+	return s, func() tea.Msg {
+		return SettingsReloaded{Config: reloaded, Keys: state.keys}
+	}
+}
+
+// adoptReloaded takes the values the router applied after a reload.
+func (s SettingsScreen) adoptReloaded(event SettingsReloaded) {
+	state := s.state
+	state.original = event.Config
+	state.form = event.Config
+	state.previewed = event.Config.Theme
+	state.keys = event.Keys
+}
+
+// refreshKeys rebuilds the keymap from the reloaded configuration. An invalid
+// keymap keeps the running one so the TUI stays usable.
+func (s *settingsState) refreshKeys(cfg config.Config) {
+	built, err := keymap.Build(cfg.Keys)
+	if err != nil {
+		s.err = err
+		return
+	}
+	s.keys = built
 }
 
 func (s SettingsScreen) saveForm() tea.Cmd {
@@ -768,7 +934,11 @@ func (s SettingsScreen) View(styles theme.Styles, width, height int) string {
 		lines = append(lines, "", styles.Muted.Render(truncatePlain(hint, width)))
 	}
 	lines = append(lines, styles.Muted.Render(truncatePlain(
-		"enter edit/cycle  space toggle  left/right adjust  s save  r defaults  esc revert", width)))
+		"enter edit/cycle  space toggle  left/right adjust  s save  r defaults  esc revert  "+s.editKey()+" edit config", width)))
+	if path := strings.TrimSpace(state.path); path != "" {
+		lines = append(lines, styles.Muted.Render(truncatePlain(
+			"config: "+path+"  (E opens it in $VISUAL/$EDITOR)", width)))
+	}
 	if len(lines) > height {
 		lines = lines[:maxInt(1, height)]
 	}

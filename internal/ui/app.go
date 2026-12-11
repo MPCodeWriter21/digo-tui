@@ -178,6 +178,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.styles = theme.NewStyles(palette)
 		return m, nil
 	}
+	if reloaded, ok := msg.(screens.SettingsReloaded); ok {
+		m.keys = reloaded.Keys
+		if palette, found := theme.Get(reloaded.Config.Theme); found {
+			m.styles = theme.NewStyles(palette)
+		}
+		for _, descriptor := range m.catalog {
+			screen, found := m.screens[descriptor.ID]
+			if !found {
+				continue
+			}
+			screens.ApplyReloaded(screen, screens.ReloadedConfig(reloaded))
+		}
+		return m.updateAll(msg)
+	}
 	if request, ok := msg.(screens.AnalysisRequest); ok {
 		return m.startAnalysis(request)
 	}

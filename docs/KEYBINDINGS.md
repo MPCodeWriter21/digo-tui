@@ -81,7 +81,7 @@ Action names by screen:
 | `duplicates` | `scan`, `cancel`, `min_size`, `rules`, `scope`, `select_one_copy`, `select_all_but_newest`, `move_down`, `move_up`, `first`, `last`, `select`, `select_all`, `clear`, `copy_path`, `copy_selected`, `reveal`, `info`, `next_group`, `previous_group`, `delete`, `rename`, `move`, `undo` |
 | `temp` | `scan`, `cancel`, `move_down`, `move_up`, `first`, `last`, `select`, `select_all`, `clear`, `copy_path`, `copy_selected`, `reveal`, `info`, `next_group`, `previous_group`, `delete`, `rename`, `move`, `undo` |
 | `stats` | `scan`, `cancel`, `toggle_tree`, `sort_by`, `move_down`, `move_up`, `first`, `last` |
-| `settings` | `move_down`, `move_up`, `first`, `last`, `activate`, `toggle`, `decrease`, `increase`, `save`, `defaults`, `revert` |
+| `settings` | `move_down`, `move_up`, `first`, `last`, `activate`, `toggle`, `decrease`, `increase`, `save`, `defaults`, `revert`, `edit_file` |
 | `system` | `refresh`, `move_down`, `move_up`, `first`, `last`, `page_down`, `page_up` |
 
 Modal editing keys (typing a name, a path, or a filter) are fixed and are not
@@ -225,9 +225,18 @@ The rule editor keys are fixed:
 | `s` | Validate and save to the loaded config file |
 | `r` | Load defaults without saving |
 | `esc` | Revert to the last saved configuration |
+| `E` | Open the loaded config file in `$VISUAL`/`$EDITOR`, then reload it |
 
 The `Keybindings` row is read-only. It reports how many actions are overridden
 and points at the loaded config file; see [Custom keybindings](#custom-keybindings).
+
+`E` opens the file at the resolved write path, creating it from the form values
+when it does not exist yet. The TUI suspends while the editor runs. When the
+editor exits, the file is parsed again and the keybindings, theme, and form
+values are applied without a restart; an invalid file leaves the running
+configuration untouched and shows the parse error. If the form holds unsaved
+edits, the first `E` asks for confirmation and the second one saves the form
+first, so the external changes are never silently overwritten.
 
 ### Theme picker
 

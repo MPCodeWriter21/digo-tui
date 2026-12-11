@@ -157,6 +157,7 @@ var screens = []Screen{
 		{Action: "save", Description: "validate and save", Defaults: []string{"s"}},
 		{Action: "defaults", Description: "load defaults", Defaults: []string{"r"}},
 		{Action: "revert", Description: "revert changes", Defaults: []string{"esc"}},
+		{Action: "edit_file", Description: "open the config in $EDITOR", Defaults: []string{"E"}},
 	}},
 	{Name: "system", Bindings: []Binding{
 		{Action: "refresh", Description: "refresh inventory", Defaults: []string{"r", "R"}},

@@ -1,6 +1,6 @@
 # Open the TOML config in the default editor from Settings
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 40
 - TAGS: config, settings, ui, v1
 
