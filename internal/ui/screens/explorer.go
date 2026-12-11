@@ -62,6 +62,8 @@ type explorerState struct {
 	clipboard clipboardState
 	pasting   bool
 
+	info *infoPanel
+
 	anchor     int
 	history    []string
 	historyPos int
@@ -183,7 +185,7 @@ func (e FileExplorer) Bindings() []HelpBinding {
 		{Keys: "n / v / u", Description: "batch rename / move / undo last batch"},
 		{Keys: "R / N / F", Description: "rename / new folder / new file"},
 		{Keys: "C / X / P", Description: "copy / cut / paste files"},
-		{Keys: "e", Description: "edit in $EDITOR"},
+		{Keys: "e / i", Description: "edit in $EDITOR / file info"},
 		{Keys: "shift+up/down", Description: "select a range"},
 		{Keys: "I", Description: "invert selection"},
 		{Keys: "[ / ] / ~", Description: "back / forward / home"},
@@ -229,6 +231,18 @@ func (e FileExplorer) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		}
 		return e, nil
 	}
+	if event, ok := msg.(infoProbeEvent); ok {
+		if event.owner == Explorer && e.state.info != nil {
+			e.state.info.applyProbe(event)
+		}
+		return e, nil
+	}
+	if event, ok := msg.(infoHashEvent); ok {
+		if event.owner == Explorer && e.state.info != nil {
+			e.state.info.applyHash(event)
+		}
+		return e, nil
+	}
 	if event, ok := msg.(dirSizeEvent); ok {
 		if event.owner == Explorer {
 			e.state.applyDirSize(event)
@@ -265,6 +279,25 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	state := e.state
 	if state.deleting {
 		state.status = "Deletion is in progress..."
+		return e, nil
+	}
+	if state.info != nil {
+		switch key.String() {
+		case "esc", "i":
+			state.info = nil
+		case "h":
+			command, ok := state.info.startHash()
+			if !ok {
+				return e, nil
+			}
+			return e, command
+		case "j", "down":
+			state.move(1)
+			return e.openInfo()
+		case "k", "up":
+			state.move(-1)
+			return e.openInfo()
+		}
 		return e, nil
 	}
 	if state.dialog != nil {
@@ -414,6 +447,8 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return e.startPrompt(promptNewFile)
 	case "e":
 		return e.openEditor()
+	case "i":
+		return e.openInfo()
 	case "C":
 		return e.storeClipboard(false)
 	case "X":
@@ -1220,6 +1255,8 @@ func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 		view = overlay.Center(view, state.moveBox.view(styles, width, height), width, height)
 	} else if state.pasteBox != nil {
 		view = overlay.Center(view, state.pasteBox.view(styles, width, height), width, height)
+	} else if state.info != nil {
+		view = overlay.Center(view, state.info.view(styles, width, height), width, height)
 	} else if state.search.prompt != promptNone {
 		view = overlay.Center(view, e.renderPrompt(styles, width), width, height)
 	} else if state.analysisMenu {
@@ -1441,7 +1478,7 @@ func (s *explorerState) footerText() string {
 	if s.search.active {
 		return fmt.Sprintf("j/k move  enter open  esc close  %d results", len(s.search.results))
 	}
-	hints := "j/k move  enter open  space select  y path  C/X/P files  R rename  N folder  F file  e edit  d delete  ? help"
+	hints := "j/k move  enter open  space select  C/X/P files  R rename  N folder  F file  e edit  i info  d delete  ? help"
 	if len(s.selected) > 0 {
 		hints += fmt.Sprintf("  selected: %d", len(s.selected))
 	}

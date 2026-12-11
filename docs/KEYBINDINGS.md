@@ -31,6 +31,7 @@ shortcuts. Press `?` or `esc` to close it.
 | `R` / `f2` | Rename the focused entry |
 | `N` / `F` | Create a folder / empty file |
 | `e` | Edit the focused file in `$VISUAL` or `$EDITOR` |
+| `i` | Open the file info panel |
 | `o` | Reveal the focused entry in the file manager |
 | `/` | Filter the current listing by name |
 | `f` / `c` | Search names / names and contents recursively |
@@ -72,7 +73,7 @@ entry switches to that tab and starts the scan immediately.
 | `y` / `Y` | Copy the focused path or the selected paths |
 | `A` / `esc` | Select all exact groups / clear the selection (fuzzy groups are skipped) |
 | `J` / `K` | Next / previous group |
-| `o` | Reveal the focused file in the file manager |
+| `o` / `i` | Reveal the focused file / open file info |
 | `n` / `v` | Batch rename / move selected files, or the focused group |
 | `u` | Undo the last batch rename or move |
 | `d` / `delete` | Delete selected files |
@@ -100,7 +101,7 @@ entry switches to that tab and starts the scan immediately.
 | `y` / `Y` | Copy the focused path or the selected paths |
 | `A` / `esc` | Select all / clear the selection |
 | `J` / `K` | Next / previous category |
-| `o` | Reveal the focused item in the file manager |
+| `o` / `i` | Reveal the focused item / open file info |
 | `n` / `v` | Batch rename / move selected items, or the focused category |
 | `u` | Undo the last batch rename or move |
 | `d` / `delete` | Delete selected items |
@@ -161,7 +162,17 @@ packages.
 entry on Windows, `open -R` on macOS, and `xdg-open` opens the parent directory
 on Linux.
 
+## File info
+
+`i` opens the file info popup from the Explorer, Duplicate finder, or Temp
+files screen.
+
+| Key | Action |
+| --- | --- |
+| `j` / `k` | Inspect the next / previous entry |
+| `h` | Compute SHA-256 for the focused file |
+| `esc` / `i` | Close the panel |
+
 ## Statistics and Settings
 
-Both tabs are placeholders in this version. Their help pages show only the
-global shortcuts.
+Statistics and Settings keep their own shortcut lists. See the tables above.

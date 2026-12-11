@@ -108,6 +108,7 @@ type duplicateState struct {
 	moveBox    *moveDialog
 	lastRename *batch.Result
 	lastMove   *batch.MoveResult
+	info       *infoPanel
 }
 
 // DuplicateFinder is the duplicate-finder screen.
@@ -145,7 +146,7 @@ func (d DuplicateFinder) Bindings() []HelpBinding {
 		{Keys: "y / Y", Description: "copy path(s)"},
 		{Keys: "A / esc", Description: "all / clear"},
 		{Keys: "J / K", Description: "next / prev"},
-		{Keys: "o", Description: "reveal"},
+		{Keys: "o / i", Description: "reveal / file info"},
 		{Keys: "n / v / u", Description: "batch rename / move / undo last batch"},
 		{Keys: "d / delete", Description: "delete selected"},
 	}
@@ -200,6 +201,18 @@ func (d DuplicateFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		}
 		return d, nil
 	}
+	if event, ok := msg.(infoProbeEvent); ok {
+		if event.owner == Duplicates && d.state.info != nil {
+			d.state.info.applyProbe(event)
+		}
+		return d, nil
+	}
+	if event, ok := msg.(infoHashEvent); ok {
+		if event.owner == Duplicates && d.state.info != nil {
+			d.state.info.applyHash(event)
+		}
+		return d, nil
+	}
 	if tick, ok := msg.(duplicateTickMsg); ok {
 		if tick.run == d.state.run {
 			d.state.spinner++
@@ -221,6 +234,25 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	state := d.state
 	if state.deleting {
 		state.status = "Deletion is in progress..."
+		return d, nil
+	}
+	if state.info != nil {
+		switch key.String() {
+		case "esc", "i":
+			state.info = nil
+		case "h":
+			command, ok := state.info.startHash()
+			if !ok {
+				return d, nil
+			}
+			return d, command
+		case "j", "down":
+			state.move(1)
+			return d.openInfo()
+		case "k", "up":
+			state.move(-1)
+			return d.openInfo()
+		}
 		return d, nil
 	}
 	if state.dialog != nil {
@@ -294,6 +326,8 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return d.copySelected()
 	case "o":
 		return d.revealFocused()
+	case "i":
+		return d.openInfo()
 	case "J":
 		state.jumpGroup(1)
 		return d, nil
@@ -1115,6 +1149,9 @@ func (d DuplicateFinder) View(styles theme.Styles, width, height int) string {
 	}
 	if state.moveBox != nil {
 		view = overlay.Center(view, state.moveBox.view(styles, width, height), width, height)
+	}
+	if state.info != nil {
+		view = overlay.Center(view, state.info.view(styles, width, height), width, height)
 	}
 	return view
 }

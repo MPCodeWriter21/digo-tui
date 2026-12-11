@@ -55,8 +55,9 @@ and even function as a file explorer.
 - **Settings screen** — edit theme, start screen, scan depth and workers,
   duplicate and media options, temp patterns, filters, and trash behaviour.
   Saves validate first and write to the loaded TOML file.
-- **File info panel** — metadata, MIME and format sniffing, media details, and
-  on-demand hashes.
+- **File info panel** — metadata, MIME and format sniffing, archive and
+  executable detection, image dimensions, audio tags, video details, and
+  on-demand SHA-256, with asynchronous probes.
 - **Hardware inventory** — host, CPU, memory, GPUs, disks and volumes, and
   network interfaces.
 - **Safe deletion** — files go to the OS trash (Recycle Bin on Windows,
@@ -143,7 +144,7 @@ extensions = ["tmp"]
 - [x] File-type percentages
 - [x] Config file (TOML) + settings screen
 - [x] Batch rename and move with pattern rules
-- [ ] Deep file info panel
+- [x] Deep file info panel
 - [ ] Full hardware inventory screen
 - [x] Trash-safe deletion on all platforms
 - [ ] v1.0.0 release binaries (GoReleaser)

@@ -222,3 +222,15 @@ func (s *explorerState) finishPaste(event pasteDoneEvent) tea.Cmd {
 	}
 	return s.refresh()
 }
+
+func (e FileExplorer) openInfo() (Screen, tea.Cmd) {
+	state := e.state
+	entry, ok := state.current()
+	if !ok {
+		state.status = "Nothing to inspect."
+		return e, nil
+	}
+	panel, command := newInfoPanel(Explorer, entry.Path)
+	state.info = panel
+	return e, command
+}

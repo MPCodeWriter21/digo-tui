@@ -94,6 +94,12 @@ limits apply, so excluded files are not counted.
 entries, plus one final snapshot. Each snapshot carries entry counts, byte
 totals, the error count, and the most recent path.
 
+## File info
+
+Results in the Duplicate finder and Temp files screens open the same file info
+panel as the Explorer. Press `i` on a file or item to inspect its metadata and
+content probes; see [INFO.md](INFO.md).
+
 ## Duplicate finding
 
 `analyzer.FindDuplicates` walks the root and groups files with these strategies:

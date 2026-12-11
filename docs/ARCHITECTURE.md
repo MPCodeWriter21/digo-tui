@@ -27,6 +27,8 @@ not read configuration files, and the config package does not import the UI.
 | `internal/config` | TOML schema, defaults, validation, discovery, save. |
 | `internal/analyzer` | Parallel walker, duplicate and temp finders, progress, and results. |
 | `internal/explorer` | Directory listing, sorting, type labels, and parent navigation. |
+| `internal/fileops` | Recursive copy, cross-device move, and unique destination names. |
+| `internal/info` | File metadata, content probes, and on-demand SHA-256. |
 | `internal/special` | Directory role detection from names and marker files. |
 | `internal/icons` | Nerd font glyphs for files, folders, and special directories. |
 | `internal/clipboard` | Platform clipboard backends with fallback and clear errors. |

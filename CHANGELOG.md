@@ -31,6 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   conflicts and invalid names; abort, skip, and auto-suffix policies never
   overwrite silently. `u` undoes the last successful or partial run for the
   rest of the session.
+- Deep file info panel in the Explorer, Duplicate finder, and Temp files
+  screens. It reports metadata, platform identity fields, symlink targets, MIME
+  type, archive and executable formats, image dimensions, audio tags and
+  duration, video codecs and dimensions, and an on-demand SHA-256. Probes are
+  pure Go, run asynchronously, and stale results are discarded when the
+  selection moves.
 - Explorer file operations: rename the focused entry, create folders and empty
   files, copy, cut, and paste whole files and directory trees. Paste reports
   collisions and supports abort, skip, auto-suffix, and explicitly confirmed

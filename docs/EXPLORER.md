@@ -47,6 +47,7 @@ roles and marker rules are documented in [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
 | `R` / `f2` | Rename the focused entry |
 | `N` / `F` | Create a folder / empty file |
 | `e` | Edit the focused file in `$VISUAL` or `$EDITOR` |
+| `i` | Open the file info panel |
 | `o` | Reveal the focused entry in the file manager |
 | `/` | Filter the current listing by name |
 | `f` | Search names recursively below the current directory |
@@ -76,6 +77,15 @@ reloads and focuses the new entry.
 `notepad` on Windows or `vi` elsewhere. The editor takes over the terminal
 through Bubble Tea's process suspension, so full-screen editors such as `nvim`
 run normally and the TUI redraws when they exit.
+
+## File info
+
+`i` opens a centered panel with the path, type, size, permissions, timestamps,
+owner, identity, and symlink target. Content probes add MIME type, archive or
+executable format, image dimensions, audio tags, and video details. `h`
+computes SHA-256 on demand, and `j` / `k` move through entries while the panel
+stays open. Probes run asynchronously and stale results are dropped when the
+selection moves. See [INFO.md](INFO.md).
 
 ## Copying, cutting, and pasting
 

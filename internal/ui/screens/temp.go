@@ -75,6 +75,7 @@ type tempState struct {
 	moveBox    *moveDialog
 	lastRename *batch.Result
 	lastMove   *batch.MoveResult
+	info       *infoPanel
 }
 
 // TempFinder is the temp and useless-file finder screen.
@@ -108,7 +109,7 @@ func (t TempFinder) Bindings() []HelpBinding {
 		{Keys: "y / Y", Description: "copy path(s)"},
 		{Keys: "A / esc", Description: "all / clear"},
 		{Keys: "J / K", Description: "next / prev"},
-		{Keys: "o", Description: "reveal"},
+		{Keys: "o / i", Description: "reveal / file info"},
 		{Keys: "n / v / u", Description: "batch rename / move / undo last batch"},
 		{Keys: "d / delete", Description: "delete selected"},
 	}
@@ -159,6 +160,18 @@ func (t TempFinder) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		}
 		return t, nil
 	}
+	if event, ok := msg.(infoProbeEvent); ok {
+		if event.owner == Temp && t.state.info != nil {
+			t.state.info.applyProbe(event)
+		}
+		return t, nil
+	}
+	if event, ok := msg.(infoHashEvent); ok {
+		if event.owner == Temp && t.state.info != nil {
+			t.state.info.applyHash(event)
+		}
+		return t, nil
+	}
 	if tick, ok := msg.(tempTickMsg); ok {
 		if tick.run == t.state.run {
 			t.state.spinner++
@@ -180,6 +193,25 @@ func (t TempFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	state := t.state
 	if state.deleting {
 		state.status = "Deletion is in progress..."
+		return t, nil
+	}
+	if state.info != nil {
+		switch key.String() {
+		case "esc", "i":
+			state.info = nil
+		case "h":
+			command, ok := state.info.startHash()
+			if !ok {
+				return t, nil
+			}
+			return t, command
+		case "j", "down":
+			state.move(1)
+			return t.openInfo()
+		case "k", "up":
+			state.move(-1)
+			return t.openInfo()
+		}
 		return t, nil
 	}
 	if state.dialog != nil {
@@ -249,6 +281,8 @@ func (t TempFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return t.copySelected()
 	case "o":
 		return t.revealFocused()
+	case "i":
+		return t.openInfo()
 	case "J":
 		state.jumpCategory(1)
 	case "K":
@@ -810,6 +844,9 @@ func (t TempFinder) View(styles theme.Styles, width, height int) string {
 	}
 	if state.moveBox != nil {
 		view = overlay.Center(view, state.moveBox.view(styles, width, height), width, height)
+	}
+	if state.info != nil {
+		view = overlay.Center(view, state.info.view(styles, width, height), width, height)
 	}
 	return view
 }
