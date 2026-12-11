@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   editing TOML. Clauses run cheapest first and hashes or byte comparisons are
   cached once per file and shared by every group. Existing `duplicates.strategy`
   values keep their behavior.
+- Mouse support across the TUI: cell-motion reporting is on by default and
+  `ui.mouse = false` restores keyboard-only control. Tabs, list rows, settings
+  fields, and theme rows respond to clicks; wheel scrolls the active list;
+  double click opens, inspects, or activates. Destructive dialogs still require
+  keyboard confirmation and a click outside cancels them.
 - Whole-directory duplicate detection: `duplicates.scope` selects files,
   directories, or both. Trees are compared bottom-up by relative paths, entry
   kinds, sizes, symlink targets, and the file rules; a matching parent

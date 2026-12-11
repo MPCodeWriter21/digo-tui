@@ -64,6 +64,7 @@ var settingFields = []settingField{
 	{Key: "start_screen", Label: "Start screen", Kind: settingChoice, Hint: "left/right cycles the startup tab"},
 	{Key: "ui.show_hidden", Label: "Show hidden", Kind: settingBool, Hint: "space toggles hidden files in the Explorer"},
 	{Key: "ui.nerd_fonts", Label: "Nerd fonts", Kind: settingBool, Hint: "space toggles nerd font icons"},
+	{Key: "ui.mouse", Label: "Mouse", Kind: settingBool, Hint: "space toggles mouse support; restart digo after saving"},
 	{Key: "analysis.max_depth", Label: "Scan depth", Kind: settingInt, Hint: "0 means unlimited; left/right adjust by one"},
 	{Key: "analysis.workers", Label: "Scan workers", Kind: settingInt, Hint: "0 means one per CPU; left/right adjust by one"},
 	{Key: "analysis.overview_top", Label: "Overview rows", Kind: settingInt, Hint: "file types, largest files, and special directories listed"},
@@ -406,6 +407,8 @@ func (s *settingsState) toggle(field settingField) {
 		s.form.UI.ShowHidden = !s.form.UI.ShowHidden
 	case "ui.nerd_fonts":
 		s.form.UI.NerdFonts = !s.form.UI.NerdFonts
+	case "ui.mouse":
+		s.form.UI.Mouse = !s.form.UI.Mouse
 	case "duplicates.media_fuzzy":
 		s.form.Duplicates.MediaFuzzy = !s.form.Duplicates.MediaFuzzy
 	case "duplicates.cross_extension":
@@ -608,6 +611,8 @@ func (s *settingsState) display(field settingField) string {
 		return onOff(s.form.UI.ShowHidden)
 	case "ui.nerd_fonts":
 		return onOff(s.form.UI.NerdFonts)
+	case "ui.mouse":
+		return onOff(s.form.UI.Mouse)
 	case "ui.theme_dir":
 		if s.form.UI.ThemeDir == "" {
 			return "(user config dir)/themes"

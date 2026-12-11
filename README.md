@@ -44,6 +44,9 @@ and even function as a file explorer.
   before they are scanned.
 - **Temp/useless file finder** — built-in and custom patterns, empty files
   and directories, broken symlinks.
+- **Mouse support** — click tabs and rows, double click to open or inspect,
+  wheel to scroll, right click to go up. Set `ui.mouse = false` to restore
+  keyboard-only control.
 - **File-type statistics** — percentage breakdowns by count and size, with
   whole-tree and current-directory scopes.
 - **Overview** — one scan for totals, top file types, largest files,

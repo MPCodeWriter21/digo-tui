@@ -13,6 +13,26 @@ shortcuts. Press `?` or `esc` to close it.
 | `?` / `esc` | Open / close help |
 | `q` / `ctrl+c` | Quit |
 
+## Mouse
+
+Mouse reporting is on by default; set `ui.mouse = false` to turn it off.
+
+| Gesture | Action |
+| --- | --- |
+| Click a tab | Activate that tab. When the bar overflows, the compact tab cycles to the next tab on a click. |
+| Wheel over the tab bar | Cycle tabs; wheel down goes forward. |
+| Wheel over the content | Scroll the active list by a small page step. |
+| Click a list row | Select it. In Settings it moves the focused field. |
+| Double click a row | Run the row's primary action: open in Explorer, file info in Duplicates and Temp files, activate the field in Settings. |
+| Right click in Explorer | Go to the parent directory. |
+| Click outside a popup | Cancel a delete, rename, or move confirmation, or close help, file info, paste, and prompts. |
+| Click a popup action row | Run paste in the paste popup, hash in the file-info popup, or close file info. |
+
+Destructive confirmation dialogs stay keyboard-confirmed: a click outside
+cancels them, but no click deletes anything. Clicks on the header and footer do
+nothing. The tab bar and content coordinates are recomputed from the current
+terminal size on every event.
+
 ## Custom keybindings
 
 Bindings live in the `[keys]` tables of the TOML config. Each entry replaces the

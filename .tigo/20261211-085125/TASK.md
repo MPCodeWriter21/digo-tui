@@ -1,6 +1,6 @@
 # Add mouse support across the TUI
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 54
 - TAGS: ui, mouse, v1
 

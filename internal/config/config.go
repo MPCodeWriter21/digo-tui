@@ -86,6 +86,8 @@ type Config struct {
 type UIConfig struct {
 	ShowHidden bool `toml:"show_hidden"`
 	NerdFonts  bool `toml:"nerd_fonts"`
+	// Mouse enables terminal mouse reporting. Default true.
+	Mouse bool `toml:"mouse"`
 	// ThemeDir holds custom palette TOML files. Empty uses the user config
 	// directory's themes/ subdirectory.
 	ThemeDir string `toml:"theme_dir,omitempty"`
@@ -185,6 +187,7 @@ func Defaults() Config {
 		UI: UIConfig{
 			ShowHidden: false,
 			NerdFonts:  true,
+			Mouse:      true,
 		},
 		Analysis: AnalysisConfig{
 			MaxDepth:    0,

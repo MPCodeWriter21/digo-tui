@@ -50,6 +50,43 @@ func Center(base, box string, width, height int) string {
 	return strings.Join(baseLines, "\n")
 }
 
+// Rect is a half-open cell rectangle: Left and Top are inclusive, Right and
+// Bottom are exclusive.
+type Rect struct {
+	Left, Top, Right, Bottom int
+}
+
+// Contains reports whether the cell sits inside the rectangle.
+func (r Rect) Contains(x, y int) bool {
+	return x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom
+}
+
+// Bounds reports where Center places box inside a width by height area. The
+// math mirrors Center so hit-testing stays correct after resizes.
+func Bounds(box string, width, height int) Rect {
+	if width <= 0 || height <= 0 {
+		return Rect{}
+	}
+	lines := strings.Split(box, "\n")
+	if len(lines) > height {
+		lines = lines[:height]
+	}
+	boxWidth := 0
+	for _, line := range lines {
+		boxWidth = maxInt(boxWidth, lipgloss.Width(line))
+	}
+	if boxWidth > width {
+		boxWidth = width
+	}
+	top := (height - len(lines)) / 2
+	left := (width - boxWidth) / 2
+	bottom := top + len(lines)
+	if bottom > height {
+		bottom = height
+	}
+	return Rect{Left: left, Top: top, Right: left + boxWidth, Bottom: bottom}
+}
+
 func fitLine(line string, width int) string {
 	if width <= 0 {
 		return ""

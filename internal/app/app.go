@@ -202,11 +202,16 @@ func Run(opts Options) error {
 			Themes:       theme.Names(),
 			StartScreens: screenIDs(),
 		},
-		System: screens.SystemOptions{},
-		Keys:   keys,
+		System:       screens.SystemOptions{},
+		Keys:         keys,
+		DisableMouse: !cfg.UI.Mouse,
 	})
 
-	program := tea.NewProgram(model, tea.WithAltScreen())
+	programOptions := []tea.ProgramOption{tea.WithAltScreen()}
+	if cfg.UI.Mouse {
+		programOptions = append(programOptions, tea.WithMouseCellMotion())
+	}
+	program := tea.NewProgram(model, programOptions...)
 	if _, err := program.Run(); err != nil {
 		return fmt.Errorf("run TUI: %w", err)
 	}

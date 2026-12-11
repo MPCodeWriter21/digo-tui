@@ -48,6 +48,9 @@ func TestDefaults(t *testing.T) {
 	if !cfg.UI.NerdFonts {
 		t.Fatal("nerd fonts should default to true")
 	}
+	if !cfg.UI.Mouse {
+		t.Fatal("mouse support should default to true")
+	}
 	if !cfg.Delete.UseTrash {
 		t.Fatal("trash deletion should default to true")
 	}

@@ -4,6 +4,7 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -31,6 +32,9 @@ type Options struct {
 	Settings    screens.SettingsOptions
 	System      screens.SystemOptions
 	Keys        keymap.Map
+	// DisableMouse turns off mouse reporting and routing. The config exposes
+	// the inverse as ui.mouse.
+	DisableMouse bool
 }
 
 // Model is the root Bubble Tea model. It owns the tab catalogue and the
@@ -49,6 +53,12 @@ type Model struct {
 	width    int
 	height   int
 	showHelp bool
+
+	mouseEnabled    bool
+	lastClickAt     time.Time
+	lastClickX      int
+	lastClickY      int
+	lastClickScreen screens.ID
 }
 
 // New builds the root model with a placeholder for every tab.
@@ -63,6 +73,7 @@ func New(opts Options) Model {
 		keys:         opts.Keys,
 		catalog:      catalog,
 		screens:      make(map[screens.ID]screens.Screen, len(catalog)),
+		mouseEnabled: !opts.DisableMouse,
 	}
 	if model.versionLabel == "" {
 		model.versionLabel = "digo"
@@ -152,6 +163,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = size.Width
 		m.height = size.Height
 		return m, nil
+	}
+	if mouse, ok := msg.(tea.MouseMsg); ok {
+		if !m.mouseEnabled {
+			return m, nil
+		}
+		return m.handleMouse(mouse)
 	}
 	if preview, ok := msg.(screens.ThemePreview); ok {
 		palette, found := theme.Get(preview.Name)

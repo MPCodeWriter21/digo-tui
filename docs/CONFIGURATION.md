@@ -24,6 +24,7 @@ project-local file wins over the user file.
 | `start_screen` | string | `"explorer"` | Tab opened at startup: `explorer`, `overview`, `duplicates`, `temp`, `stats`, `settings`, `system`. |
 | `ui.show_hidden` | bool | `false` | Show hidden files in listings. |
 | `ui.nerd_fonts` | bool | `true` | Render nerd font icons for entries. Set to `false` on terminals without a patched font. |
+| `ui.mouse` | bool | `true` | Enable cell-motion mouse reporting. Set to `false` on terminals that mis-handle mouse reports; this restores keyboard-only behaviour. |
 | `ui.theme_dir` | string | user config `themes/` | Directory of custom palette TOML files. See [THEMES.md](THEMES.md). |
 | `analysis.max_depth` | int | `0` | Directory recursion limit; `0` means unlimited. |
 | `analysis.workers` | int | `0` | Scan concurrency; `0` means one worker per CPU. |
@@ -69,6 +70,7 @@ overview_top = 10
 [ui]
 show_hidden = false
 nerd_fonts = true
+mouse = true
 theme_dir = "~/palettes"
 
 [analysis]
