@@ -126,48 +126,72 @@ func (s *duplicateState) renderDirectoryRow(styles theme.Styles, width int, row 
 	body := styles.Body
 	muted := styles.Muted
 	accent := styles.Accent
+	success := styles.Success
 	background := lipgloss.Color("")
 	if cursor {
 		background = styles.Palette.Selection
-		accent = accent.Background(background)
 	}
 	copyEntry, group, ok := s.directoryCopy(row)
+	selected := false
 	if ok {
-		if _, selected := s.selected[copyEntry.Path]; selected && !cursor {
+		_, selected = s.selected[copyEntry.Path]
+		if selected && !cursor {
 			background = styles.Palette.Selected
 		}
 	}
 	if background != "" {
 		body = body.Background(background)
 		muted = muted.Background(background)
+		accent = accent.Background(background)
+		success = success.Background(background)
 	}
-	prefix := "  "
+	prefix := body.Render("  ")
 	if cursor {
 		prefix = accent.Render("› ")
 	}
 
 	if row.dirCopy < 0 {
-		header := fmt.Sprintf("%d copies  %d files  %d dirs  %s each  %s wasted",
+		header := fmt.Sprintf("%d copies · %d files · %d dirs · %s each · %s wasted",
 			len(group.Copies), group.Files, group.Directories, humanBytes(group.Size), humanBytes(group.Wasted))
-		return prefix + body.Render(truncatePlain(header, maxInt(4, width-2)))
+		return prefix + accent.Bold(true).Render(truncatePlain("▸ "+header, maxInt(4, width-2)))
 	}
 	if !ok {
 		return prefix + muted.Render(truncatePlain("copy unavailable", maxInt(4, width-2)))
 	}
 	if row.dirEntry < 0 {
-		line := copyEntry.RelPath
-		if line == "" {
-			line = copyEntry.Path
+		connector := "├─ "
+		if row.dirCopy == len(group.Copies)-1 {
+			connector = "└─ "
 		}
-		line = fmt.Sprintf("%s  %s  %d files", line, humanBytes(copyEntry.Size), copyEntry.Files)
-		return prefix + body.Render(truncatePlain(line, maxInt(4, width-2)))
+		marker := body.Render("  ")
+		if selected {
+			marker = success.Render("▌ ")
+		}
+		name := copyEntry.RelPath
+		if name == "" {
+			name = copyEntry.Path
+		}
+		meta := fmt.Sprintf("%d files · %s", copyEntry.Files, humanBytes(copyEntry.Size))
+		room := maxInt(4, width-6-lipgloss.Width(meta))
+		name = truncateWidth(name, room)
+		padding := maxInt(1, width-6-lipgloss.Width(name)-lipgloss.Width(meta))
+		return prefix + marker + muted.Render(connector) + accent.Render(name) +
+			strings.Repeat(" ", padding) + muted.Render(meta)
 	}
 	if row.dirEntry >= len(group.Nested) {
 		return prefix
 	}
 	nested := group.Nested[row.dirEntry]
-	line := fmt.Sprintf("    %s  %s", nested.RelPath, humanBytes(nested.Size))
-	return prefix + muted.Render(truncatePlain(line, maxInt(4, width-2)))
+	connector := "├─ "
+	if row.dirEntry == len(group.Nested)-1 {
+		connector = "└─ "
+	}
+	line := connector + nested.RelPath
+	meta := humanBytes(nested.Size)
+	room := maxInt(4, width-6-lipgloss.Width(meta))
+	line = truncateWidth(line, room)
+	padding := maxInt(1, width-4-lipgloss.Width(line)-lipgloss.Width(meta))
+	return prefix + body.Render("  ") + muted.Render(line) + strings.Repeat(" ", padding) + muted.Render(meta)
 }
 
 // directoryWarning reports directories that contain the scan root or the

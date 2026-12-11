@@ -198,6 +198,82 @@ func TestDirectoryRowsRenderAndFit(t *testing.T) {
 	}
 }
 
+func TestFlattenGroupsPutsDirectoriesFirst(t *testing.T) {
+	result := directoryResult("/tree")
+	result.Groups = []analyzer.DuplicateGroup{{
+		Size:   10,
+		Wasted: 10,
+		Files: []analyzer.DuplicateFile{
+			{Path: "/tree/a.bin", RelPath: "a.bin"},
+			{Path: "/tree/b.bin", RelPath: "b.bin"},
+		},
+	}}
+	rows := flattenGroups(result)
+	if len(rows) < 5 {
+		t.Fatalf("rows = %d", len(rows))
+	}
+	if !strings.Contains(rows[0].section, "Duplicate directories") {
+		t.Fatalf("first row = %+v, want the directory section", rows[0])
+	}
+	fileSection := -1
+	for index, row := range rows {
+		if strings.Contains(row.section, "Duplicate files") {
+			fileSection = index
+			break
+		}
+	}
+	if fileSection <= 0 {
+		t.Fatalf("files section at %d", fileSection)
+	}
+	for index := 0; index < fileSection; index++ {
+		if rows[index].dirGroup < 0 && rows[index].section == "" {
+			t.Fatalf("file row %d appeared before the files section", index)
+		}
+	}
+}
+
+func TestMoveUpLeavesFileSection(t *testing.T) {
+	result := directoryResult("/tree")
+	result.Groups = []analyzer.DuplicateGroup{{
+		Size:   10,
+		Wasted: 10,
+		Files: []analyzer.DuplicateFile{
+			{Path: "/tree/a.bin", RelPath: "a.bin"},
+			{Path: "/tree/b.bin", RelPath: "b.bin"},
+		},
+	}}
+	finder := NewDuplicates(DuplicateOptions{Root: "/tree"}).(DuplicateFinder)
+	finder.state.result = result
+	finder.state.rows = flattenGroups(result)
+
+	fileSection := -1
+	for index, row := range finder.state.rows {
+		if strings.Contains(row.section, "Duplicate files") {
+			fileSection = index
+			break
+		}
+	}
+	if fileSection < 0 {
+		t.Fatal("no files section")
+	}
+	finder.state.cursor = fileSection + 1
+	finder.state.move(-1)
+	if finder.state.cursor >= fileSection {
+		t.Fatalf("cursor stuck at %d, section at %d", finder.state.cursor, fileSection)
+	}
+	if finder.state.rows[finder.state.cursor].section != "" {
+		t.Fatalf("cursor landed on a section: %+v", finder.state.rows[finder.state.cursor])
+	}
+	if finder.state.rows[finder.state.cursor].dirGroup < 0 {
+		t.Fatalf("cursor did not reach the last directory row: %+v", finder.state.rows[finder.state.cursor])
+	}
+
+	finder.state.move(1)
+	if finder.state.cursor != fileSection+1 {
+		t.Fatalf("moving down returned to %d, want %d", finder.state.cursor, fileSection+1)
+	}
+}
+
 func TestScopeToggleCyclesAndClearsResults(t *testing.T) {
 	root := t.TempDir()
 	screen := NewDuplicates(DuplicateOptions{

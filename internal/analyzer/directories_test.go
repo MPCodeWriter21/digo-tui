@@ -3,6 +3,7 @@ package analyzer
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -212,9 +213,13 @@ func TestFindDuplicateDirectoriesSmallestFileStillCounts(t *testing.T) {
 func TestFindDuplicateScopes(t *testing.T) {
 	root := t.TempDir()
 	writeTree(t, root, map[string]string{
-		"a/file.bin":  "content",
-		"b/file.bin":  "content",
-		"c/other.bin": "content",
+		"a/file.bin":        "content",
+		"b/file.bin":        "content",
+		"c/other.bin":       "content",
+		"outside/file.bin":  "other-content",
+		"outside2/file.bin": "other-content",
+		"x.bin":             "root-content",
+		"y.bin":             "root-content",
 	})
 
 	files := runDuplicates(t, root, directoryOptions(DuplicateScopeFiles))
@@ -236,6 +241,13 @@ func TestFindDuplicateScopes(t *testing.T) {
 	both := runDuplicates(t, root, directoryOptions(DuplicateScopeBoth))
 	if len(both.Groups) == 0 || len(both.DirectoryGroups) == 0 {
 		t.Fatalf("both scope = %d file groups, %d directory groups", len(both.Groups), len(both.DirectoryGroups))
+	}
+	for _, group := range both.Groups {
+		for _, file := range group.Files {
+			if strings.HasPrefix(file.RelPath, "a/") || strings.HasPrefix(file.RelPath, "b/") {
+				t.Fatalf("directory member %q repeated in a file group", file.RelPath)
+			}
+		}
 	}
 }
 

@@ -45,12 +45,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `themes/` directory. Files are validated, duplicates and unknown fields are
   rejected, and invalid files are reported without hiding the rest.
 
+### Changed
+
+- Every tab paints a clickable action row in place of the old blank spacer:
+  `[back] [forward] [up] [reload] [analyze] [menu]` in Explorer and
+  `[scan] [cancel]` plus tab options in Duplicates, Temp files, Statistics, and
+  Overview. The list geometry does not move.
+- The Duplicates list shows duplicate directories before exact file groups and
+  fuzzy title groups, with colored section headers, tree connectors, and a size
+  column. Moving up out of the file list no longer sticks on the section
+  divider.
+- Directory-copy members are removed from the file and fuzzy duplicate groups,
+  so the same bytes are not reported and deleted twice.
+
 ### Fixed
 
 - Light themes now paint the full screen background instead of leaving the
   terminal's dark background visible behind the text.
 - The theme picker keeps its border and rows inside small terminals and no
   longer cuts styled row text mid-sequence.
+- Tab clicks hit the exact rendered cell. Each tab now counts its styled padding
+  and the one-cell separator, so clicking the `files` in `Temp files` no longer
+  opens Statistics.
+- Right click in Explorer opens a context menu instead of navigating to the
+  parent; the mouse back and forward buttons follow the Explorer history.
 
 ## [1.0.0] - 2026-12-11
 

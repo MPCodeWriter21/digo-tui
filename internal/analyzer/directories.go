@@ -363,3 +363,60 @@ func childRelName(parent, rel string) string {
 	}
 	return parent + "/" + rel
 }
+
+// excludeDirectoryMembers drops files that are already covered by a directory
+// group and recomputes each surviving group. Files shared by two directory
+// copies are part of the directory waste, not separate file waste.
+func excludeDirectoryMembers(groups []DuplicateGroup, directories []DirectoryGroup) []DuplicateGroup {
+	if len(groups) == 0 || len(directories) == 0 {
+		return groups
+	}
+	roots := make([]string, 0, len(directories)*2)
+	for _, group := range directories {
+		for _, copyEntry := range group.Copies {
+			roots = append(roots, copyEntry.Path)
+		}
+	}
+	out := make([]DuplicateGroup, 0, len(groups))
+	for _, group := range groups {
+		files := make([]DuplicateFile, 0, len(group.Files))
+		var total, largest int64
+		for _, file := range group.Files {
+			if withinAnyDirectory(file.Path, roots) {
+				continue
+			}
+			total += file.Size
+			if file.Size > largest {
+				largest = file.Size
+			}
+			files = append(files, file)
+		}
+		if len(files) < 2 {
+			continue
+		}
+		out = append(out, DuplicateGroup{
+			Size:       largest,
+			Files:      files,
+			Wasted:     total - largest,
+			Similarity: group.Similarity,
+		})
+	}
+	return out
+}
+
+// withinAnyDirectory reports whether child sits strictly below one of roots.
+func withinAnyDirectory(child string, roots []string) bool {
+	for _, root := range roots {
+		relative, err := filepath.Rel(root, child)
+		if err != nil {
+			continue
+		}
+		if relative == "." {
+			return false
+		}
+		if relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}

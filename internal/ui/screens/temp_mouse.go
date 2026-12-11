@@ -61,6 +61,10 @@ func (t TempFinder) HandleMouse(styles theme.Styles, width, height int, event Mo
 		return t, nil
 	}
 
+	if id, ok := actionBarHit(styles, tempActions, width, event.X, event.Y, 3, event); ok {
+		return t.runAction(id)
+	}
+
 	if event.Wheel != 0 {
 		state.cursor = clampMouseIndex(state.cursor+event.Wheel*mouseWheelStep(height), len(state.rows))
 		return t, nil

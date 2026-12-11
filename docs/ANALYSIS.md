@@ -240,6 +240,13 @@ Deleting a directory uses the same trash confirmation as files and lists the
 directory count and total size; the dialog warns when a selected directory
 contains the scan root or the current working directory.
 
+The Duplicates list orders duplicate directories first, then exact file
+groups, then fuzzy title groups. A file that sits inside a reported directory
+copy is left out of the file and fuzzy groups, because that tree already
+counts its bytes; the surviving file groups are re-pruned below two files.
+Without this the same bytes appeared as two independent sets and a delete
+action could remove them twice.
+
 The Explorer can start a duplicate or temp-file scan on a directory with `a`;
 the router switches to the target tab and calls its `Analyze` method. Scans
 started that way replace any scan already running on that tab. Each analysis

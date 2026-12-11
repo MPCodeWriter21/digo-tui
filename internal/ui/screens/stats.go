@@ -331,7 +331,8 @@ func (s StatsScreen) View(styles theme.Styles, width, height int) string {
 	if state.err != nil {
 		statusStyle = styles.Error
 	}
-	lines = append(lines, statusStyle.Render(truncatePlain(state.statusText(), width)), "")
+	bar, _ := renderActionBar(styles, statsActions, width)
+	lines = append(lines, statusStyle.Render(truncatePlain(state.statusText(), width)), bar)
 
 	if len(state.result.Types) == 0 {
 		lines = append(lines, s.emptyLines(styles, width)...)
@@ -345,6 +346,48 @@ func (s StatsScreen) View(styles theme.Styles, width, height int) string {
 		lines = lines[:maxInt(1, height)]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// statsActions are the clickable chips above the type table.
+var statsActions = []Action{
+	{ID: "scan", Label: "[scan]"},
+	{ID: "cancel", Label: "[cancel]"},
+	{ID: "tree", Label: "[tree/dir]"},
+	{ID: "order", Label: "[order]"},
+}
+
+// runAction runs one clickable chip.
+func (s StatsScreen) runAction(id string) (Screen, tea.Cmd) {
+	state := s.state
+	switch id {
+	case "scan":
+		if state.running {
+			state.status = "A scan is already running. Press c to cancel it."
+			return s, nil
+		}
+		return s, s.startScan()
+	case "cancel":
+		if !state.running || state.cancel == nil {
+			state.status = "No scan is running."
+			return s, nil
+		}
+		state.cancel()
+		state.status = "Cancelling the scan..."
+	case "tree":
+		state.options.Tree = !state.options.Tree
+		return s, s.startScan()
+	case "order":
+		state.byCount = !state.byCount
+		if state.byCount {
+			state.status = "Sorted by file count."
+		} else {
+			state.status = "Sorted by total size."
+		}
+		state.sortTypes()
+		state.cursor = 0
+		state.offset = 0
+	}
+	return s, nil
 }
 
 func orderLabel(byCount bool) string {

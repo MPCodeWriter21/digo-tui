@@ -9,6 +9,9 @@ import (
 // HandleMouse implements MouseHandler for the statistics table.
 func (s StatsScreen) HandleMouse(styles theme.Styles, width, height int, event MouseEvent) (Screen, tea.Cmd) {
 	state := s.state
+	if id, ok := actionBarHit(styles, statsActions, width, event.X, event.Y, 3, event); ok {
+		return s.runAction(id)
+	}
 	if event.Wheel != 0 {
 		state.cursor = clampMouseIndex(state.cursor+event.Wheel*mouseWheelStep(height), len(state.result.Types))
 		return s, nil

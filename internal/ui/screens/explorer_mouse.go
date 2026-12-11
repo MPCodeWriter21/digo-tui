@@ -5,7 +5,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
 
@@ -14,6 +13,9 @@ func (e FileExplorer) HandleMouse(styles theme.Styles, width, height int, event 
 	state := e.state
 	if state.deleting {
 		return e, nil
+	}
+	if state.menu != nil {
+		return e.handleMenuMouse(styles, width, height, event)
 	}
 	if state.dialog != nil {
 		if event.Wheel == 0 && event.Button == MouseButtonLeft &&
@@ -57,6 +59,19 @@ func (e FileExplorer) HandleMouse(styles theme.Styles, width, height int, event 
 		return e.handleInfoMouse(styles, width, height, event)
 	}
 
+	if event.Wheel == 0 && event.Button == MouseButtonBackward {
+		return e.navigateHistory(-1)
+	}
+	if event.Wheel == 0 && event.Button == MouseButtonForward {
+		return e.navigateHistory(1)
+	}
+	if action, ok := explorerNavHit(styles, width, event); ok {
+		return e.runNavAction(action)
+	}
+	if event.Wheel == 0 && event.Button == MouseButtonRight {
+		return e.openMenuAt(event.X, event.Y)
+	}
+
 	if event.Wheel != 0 {
 		step := mouseWheelStep(height)
 		if event.Wheel > 0 {
@@ -64,13 +79,6 @@ func (e FileExplorer) HandleMouse(styles theme.Styles, width, height int, event 
 		} else {
 			e.scrollCursor(-step)
 		}
-		return e, nil
-	}
-	if event.Wheel == 0 && event.Button == MouseButtonRight {
-		if parent, ok := explorer.Parent(state.cwd); ok {
-			return e, state.navigate(parent, state.cwd)
-		}
-		state.status = "Already at the filesystem root."
 		return e, nil
 	}
 	if event.Wheel != 0 || event.Button != MouseButtonLeft {

@@ -198,10 +198,12 @@ func TestDuplicateStateRenderingAndSelection(t *testing.T) {
 		}},
 	}})
 
-	if len(finder.state.rows) != 4 {
-		t.Fatalf("rows = %d, want 4", len(finder.state.rows))
+	// One "Duplicate files" section header, one group header, and three
+	// file rows.
+	if len(finder.state.rows) != 5 {
+		t.Fatalf("rows = %d, want 5", len(finder.state.rows))
 	}
-	finder.state.cursor = 1
+	finder.state.cursor = 2
 	finder.state.toggleSelection()
 	count, bytes := finder.state.selectionTotals()
 	if count != 1 || bytes != 10 {
@@ -215,7 +217,7 @@ func TestDuplicateStateRenderingAndSelection(t *testing.T) {
 		}
 	}
 
-	finder.state.cursor = 0
+	finder.state.cursor = 1
 	finder.state.toggleSelection()
 	count, _ = finder.state.selectionTotals()
 	if count != 3 {
@@ -539,13 +541,15 @@ func TestDuplicateSelectionAndGroupJump(t *testing.T) {
 		t.Fatalf("selection was not cleared: %v", finder.state.selected)
 	}
 
-	finder.state.cursor = 1
+	// Rows are: section, group one header, group one files, group two header,
+	// group two files. Jumping to the next group lands on the second header.
+	finder.state.cursor = 2
 	finder.state.jumpGroup(1)
-	if finder.state.cursor != 3 || finder.state.rows[finder.state.cursor].file >= 0 {
+	if finder.state.cursor != 4 || finder.state.rows[finder.state.cursor].file >= 0 {
 		t.Fatalf("next group cursor = %d", finder.state.cursor)
 	}
 	finder.state.jumpGroup(-1)
-	if finder.state.cursor != 0 {
+	if finder.state.cursor != 1 {
 		t.Fatalf("previous group cursor = %d", finder.state.cursor)
 	}
 }

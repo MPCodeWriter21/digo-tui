@@ -83,6 +83,7 @@ type explorerState struct {
 	analysisCursor int
 
 	search searchState
+	menu   *explorerMenu
 }
 
 // dirSize is one background directory-size result.
@@ -209,7 +210,8 @@ func (e FileExplorer) CapturesTextInput() bool {
 	if e.state == nil {
 		return false
 	}
-	return e.state.dialog != nil || e.state.rename != nil || e.state.moveBox != nil || e.state.pasteBox != nil || e.state.search.prompt != promptNone
+	return e.state.menu != nil || e.state.dialog != nil || e.state.rename != nil ||
+		e.state.moveBox != nil || e.state.pasteBox != nil || e.state.search.prompt != promptNone
 }
 
 // Update implements Screen.
@@ -288,6 +290,9 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	if state.deleting {
 		state.status = "Deletion is in progress..."
 		return e, nil
+	}
+	if state.menu != nil {
+		return e.handleMenuKey(key)
 	}
 	if state.info != nil {
 		switch key.String() {
@@ -1233,7 +1238,7 @@ func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 	if state.err != nil {
 		statusStyle = styles.Error
 	}
-	lines = append(lines, statusStyle.Render(truncatePlain(state.statusLine(), width)), "")
+	lines = append(lines, statusStyle.Render(truncatePlain(state.statusLine(), width)), renderExplorerNav(styles, width))
 
 	listHeight := height - len(lines) - 1
 	if listHeight < 1 {
@@ -1273,6 +1278,9 @@ func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 		view = overlay.Center(view, e.renderPrompt(styles, width), width, height)
 	} else if state.analysisMenu {
 		view = overlay.Center(view, e.renderAnalysisMenu(styles, width), width, height)
+	}
+	if state.menu != nil {
+		view = e.explorerMenuView(styles, view, width, height)
 	}
 	return view
 }

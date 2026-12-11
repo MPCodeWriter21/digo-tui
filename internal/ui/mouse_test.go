@@ -1,10 +1,12 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/overlay"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/screens"
@@ -37,6 +39,60 @@ func TestTabHitFullBar(t *testing.T) {
 	}
 	if _, _, ok := tabHit(catalog, 200, spans[0].end, 0); ok {
 		t.Fatal("separator counted as a tab")
+	}
+}
+
+func TestTabSpansMatchRenderedCells(t *testing.T) {
+	model := testModel()
+	visible := ansi.Strip(model.renderTabs())
+	width := model.width
+
+	// Walk the styled tab cells exactly as the bar lays them out. A separator
+	// cell belongs to no tab, so a click there must miss.
+	owner := make([]int, 0, len(visible))
+	for index, descriptor := range model.catalog {
+		if index > 0 && len(owner) < width {
+			owner = append(owner, -1)
+		}
+		for cell := 0; cell < tabCellWidth(descriptor.Title) && len(owner) < width; cell++ {
+			owner = append(owner, index)
+		}
+	}
+	if len(owner) != len([]rune(visible)) {
+		t.Fatalf("tab math width %d, rendered width %d", len(owner), len([]rune(visible)))
+	}
+	for x := 0; x < width; x++ {
+		got, compact, ok := tabHit(model.catalog, width, x, 0)
+		if compact {
+			t.Fatalf("width %d unexpectedly compact", width)
+		}
+		want := -1
+		if x < len(owner) {
+			want = owner[x]
+		}
+		if want < 0 {
+			if ok {
+				t.Fatalf("separator cell %d hit tab %d", x, got)
+			}
+			continue
+		}
+		if !ok || got != want {
+			t.Fatalf("cell %d hit %d ok=%v, want %d", x, got, ok, want)
+		}
+	}
+}
+
+func TestTabClickOnTempFilesOpensTemp(t *testing.T) {
+	model := testModel()
+	visible := ansi.Strip(model.renderTabs())
+	position := strings.Index(visible, "files")
+	if position < 0 {
+		t.Fatalf("tab bar has no Temp files label: %q", visible)
+	}
+	updated, _ := model.Update(mouseClick(position, tabRow))
+	model = updated.(Model)
+	if got := model.activeID(); got != screens.Temp {
+		t.Fatalf("clicking the Temp files label opened %q", got)
 	}
 }
 

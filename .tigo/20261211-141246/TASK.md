@@ -1,6 +1,6 @@
 # Improve Duplicate Finder ordering, navigation, and clarity
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 55
 - TAGS: ui, duplicates, v1
 

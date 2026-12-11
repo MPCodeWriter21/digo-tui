@@ -378,28 +378,12 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	case "u":
 		return d.undoRename()
 	case "m", "min":
-		if state.running {
-			state.status = "Wait for the scan to finish or press c to cancel it."
-			return d, nil
-		}
-		state.minDialog = &minSizeDialog{input: strconv.FormatInt(state.options.MinSize, 10)}
-		return d, nil
+		return d.openMinSizeDialog()
 	case "R", "rules":
 		state.rules = newRuleEditor(state.options)
 		return d, nil
 	case "T", "scope":
-		if state.running {
-			state.status = "Wait for the scan to finish or press c to cancel it."
-			return d, nil
-		}
-		state.options.Scope = nextScope(state.options.Scope)
-		state.result = analyzer.DuplicateResult{}
-		state.rows = nil
-		state.cursor = 0
-		state.offset = 0
-		state.selected = make(map[string]struct{})
-		state.status = fmt.Sprintf("Duplicate scope set to %s. Press enter or s to scan.", state.options.Scope)
-		return d, nil
+		return d.toggleScope()
 	case "D":
 		count, bytes := state.selectOneCopy()
 		state.status = fmt.Sprintf("Selected %d directory cop%s (%s) to delete; one copy of every group stays.",
@@ -410,6 +394,68 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		state.status = fmt.Sprintf("Selected %d directory cop%s (%s); the newest copy of every group stays.",
 			count, plural(count, "y", "ies"), humanBytes(bytes))
 		return d, nil
+	}
+	return d, nil
+}
+
+// duplicateActions are the clickable chips above the result list.
+var duplicateActions = []Action{
+	{ID: "scan", Label: "[scan]"},
+	{ID: "cancel", Label: "[cancel]"},
+	{ID: "scope", Label: "[scope]"},
+	{ID: "rules", Label: "[rules]"},
+	{ID: "min", Label: "[min size]"},
+}
+
+func (d DuplicateFinder) openMinSizeDialog() (Screen, tea.Cmd) {
+	state := d.state
+	if state.running {
+		state.status = "Wait for the scan to finish or press c to cancel it."
+		return d, nil
+	}
+	state.minDialog = &minSizeDialog{input: strconv.FormatInt(state.options.MinSize, 10)}
+	return d, nil
+}
+
+func (d DuplicateFinder) toggleScope() (Screen, tea.Cmd) {
+	state := d.state
+	if state.running {
+		state.status = "Wait for the scan to finish or press c to cancel it."
+		return d, nil
+	}
+	state.options.Scope = nextScope(state.options.Scope)
+	state.result = analyzer.DuplicateResult{}
+	state.rows = nil
+	state.cursor = 0
+	state.offset = 0
+	state.selected = make(map[string]struct{})
+	state.status = fmt.Sprintf("Duplicate scope set to %s. Press enter or s to scan.", state.options.Scope)
+	return d, nil
+}
+
+// runAction runs one clickable chip.
+func (d DuplicateFinder) runAction(id string) (Screen, tea.Cmd) {
+	state := d.state
+	switch id {
+	case "scan":
+		if state.running {
+			state.status = "A scan is already running. Press c to cancel it."
+			return d, nil
+		}
+		return d, d.startScan()
+	case "cancel":
+		if !state.running || state.cancel == nil {
+			state.status = "No scan is running."
+			return d, nil
+		}
+		state.cancel()
+		state.status = "Cancelling the scan..."
+	case "scope":
+		return d.toggleScope()
+	case "rules":
+		state.rules = newRuleEditor(state.options)
+	case "min":
+		return d.openMinSizeDialog()
 	}
 	return d, nil
 }
@@ -1099,18 +1145,48 @@ func summarizeFailure(failure trash.Failure) string {
 	return filepath.Base(failure.Path) + ": " + failure.Err.Error()
 }
 
+// move steps the cursor and skips section dividers in the direction of travel,
+// so the first row of a section is reached in one key press.
 func (s *duplicateState) move(delta int) {
 	if len(s.rows) == 0 {
 		return
 	}
-	s.cursor += delta
-	if s.cursor < 0 {
-		s.cursor = 0
-	}
-	if s.cursor >= len(s.rows) {
-		s.cursor = len(s.rows) - 1
-	}
+	s.stepCursor(delta, s.cursor)
 	s.normalizeCursor()
+}
+
+// stepCursor walks from start by delta until it lands on a selectable row.
+// A divider is never a stop: moving down skips it forward, moving up skips it
+// backward. Without this the cursor bounced between a divider and the row
+// below it and the user could not leave a section.
+func (s *duplicateState) stepCursor(delta, start int) {
+	if delta == 0 || len(s.rows) == 0 {
+		return
+	}
+	direction := 1
+	if delta < 0 {
+		direction = -1
+	}
+	steps := delta
+	if steps < 0 {
+		steps = -steps
+	}
+	position := start
+	for step := 0; step < steps; step++ {
+		next := position + direction
+		if next < 0 || next >= len(s.rows) {
+			break
+		}
+		position = next
+		for position < len(s.rows) && s.rows[position].section != "" {
+			next = position + direction
+			if next < 0 || next >= len(s.rows) {
+				break
+			}
+			position = next
+		}
+	}
+	s.cursor = position
 }
 
 // normalizeCursor keeps the cursor on a selectable row instead of a section
@@ -1129,10 +1205,17 @@ func (s *duplicateState) normalizeCursor() {
 	if s.rows[s.cursor].section == "" {
 		return
 	}
-	if s.cursor+1 < len(s.rows) {
-		s.cursor++
-	} else if s.cursor > 0 {
-		s.cursor--
+	for index := s.cursor + 1; index < len(s.rows); index++ {
+		if s.rows[index].section == "" {
+			s.cursor = index
+			return
+		}
+	}
+	for index := s.cursor - 1; index >= 0; index-- {
+		if s.rows[index].section == "" {
+			s.cursor = index
+			return
+		}
 	}
 }
 
@@ -1178,34 +1261,16 @@ func (s *duplicateState) toggleSelection() {
 
 func flattenGroups(result analyzer.DuplicateResult) []duplicateRow {
 	rows := make([]duplicateRow, 0)
-	for groupIndex := range result.Groups {
-		rows = append(rows, duplicateRow{group: groupIndex, file: -1, dirGroup: -1})
-		for fileIndex := range result.Groups[groupIndex].Files {
-			rows = append(rows, duplicateRow{group: groupIndex, file: fileIndex, dirGroup: -1})
-		}
-	}
-	if len(result.FuzzyGroups) > 0 {
-		fuzzy := len(result.FuzzyGroups)
-		rows = append(rows, duplicateRow{
-			group:    -1,
-			file:     -1,
-			dirGroup: -1,
-			section:  fmt.Sprintf("Similar titles (%d %s, not selected automatically)", fuzzy, plural(fuzzy, "group", "groups")),
-		})
-		for groupIndex := range result.FuzzyGroups {
-			rows = append(rows, duplicateRow{group: groupIndex, file: -1, fuzzy: true, dirGroup: -1})
-			for fileIndex := range result.FuzzyGroups[groupIndex].Files {
-				rows = append(rows, duplicateRow{group: groupIndex, file: fileIndex, fuzzy: true, dirGroup: -1})
-			}
-		}
-	}
+	// Directory groups come first: deleting one stale tree copy removes more
+	// data than any single file group, and it is the safer place to start.
 	if len(result.DirectoryGroups) > 0 {
 		groups := len(result.DirectoryGroups)
 		rows = append(rows, duplicateRow{
 			group:    -1,
 			file:     -1,
 			dirGroup: -1,
-			section:  fmt.Sprintf("Duplicate directories (%d %s, counted separately from file waste)", groups, plural(groups, "group", "groups")),
+			section: fmt.Sprintf("▣ Duplicate directories · %d %s · %s wasted",
+				groups, plural(groups, "group", "groups"), humanBytes(result.DirectoryWasted())),
 		})
 		for groupIndex, group := range result.DirectoryGroups {
 			rows = append(rows, duplicateRow{group: -1, file: -1, dirGroup: groupIndex, dirCopy: -1, dirEntry: -1})
@@ -1220,6 +1285,42 @@ func flattenGroups(result analyzer.DuplicateResult) []duplicateRow {
 					group: -1, file: -1,
 					dirGroup: groupIndex, dirCopy: 0, dirEntry: entryIndex,
 				})
+			}
+		}
+	}
+	if len(result.Groups) > 0 {
+		var wasted int64
+		for _, group := range result.Groups {
+			wasted += group.Wasted
+		}
+		groups := len(result.Groups)
+		rows = append(rows, duplicateRow{
+			group:    -1,
+			file:     -1,
+			dirGroup: -1,
+			section: fmt.Sprintf("● Duplicate files · %d %s · %s wasted",
+				groups, plural(groups, "group", "groups"), humanBytes(wasted)),
+		})
+		for groupIndex := range result.Groups {
+			rows = append(rows, duplicateRow{group: groupIndex, file: -1, dirGroup: -1})
+			for fileIndex := range result.Groups[groupIndex].Files {
+				rows = append(rows, duplicateRow{group: groupIndex, file: fileIndex, dirGroup: -1})
+			}
+		}
+	}
+	if len(result.FuzzyGroups) > 0 {
+		fuzzy := len(result.FuzzyGroups)
+		rows = append(rows, duplicateRow{
+			group:    -1,
+			file:     -1,
+			dirGroup: -1,
+			section: fmt.Sprintf("≈ Similar titles · %d %s · review before deleting",
+				fuzzy, plural(fuzzy, "group", "groups")),
+		})
+		for groupIndex := range result.FuzzyGroups {
+			rows = append(rows, duplicateRow{group: groupIndex, file: -1, fuzzy: true, dirGroup: -1})
+			for fileIndex := range result.FuzzyGroups[groupIndex].Files {
+				rows = append(rows, duplicateRow{group: groupIndex, file: fileIndex, fuzzy: true, dirGroup: -1})
 			}
 		}
 	}
@@ -1245,7 +1346,8 @@ func (d DuplicateFinder) View(styles theme.Styles, width, height int) string {
 	if state.err != nil {
 		statusStyle = styles.Error
 	}
-	lines = append(lines, statusStyle.Render(truncatePlain(state.statusText(width), width)), "")
+	bar, _ := renderActionBar(styles, duplicateActions, width)
+	lines = append(lines, statusStyle.Render(truncatePlain(state.statusText(width), width)), bar)
 
 	if len(state.rows) == 0 {
 		lines = append(lines, d.emptyLines(styles, width)...)
@@ -1333,7 +1435,14 @@ func (d DuplicateFinder) renderRows(styles theme.Styles, width, listHeight int) 
 
 func (s *duplicateState) renderRow(styles theme.Styles, width int, row duplicateRow, cursor bool) string {
 	if row.section != "" {
-		return "  " + styles.Title.Render(truncatePlain(row.section, maxInt(4, width-2)))
+		style := styles.Title
+		switch {
+		case strings.Contains(row.section, "Similar"):
+			style = styles.Warning.Bold(true)
+		case strings.Contains(row.section, "files"):
+			style = styles.Success.Bold(true)
+		}
+		return " " + style.Render(truncatePlain(row.section, maxInt(4, width-1)))
 	}
 	if row.dirGroup >= 0 {
 		return s.renderDirectoryRow(styles, width, row, cursor)
@@ -1354,10 +1463,12 @@ func (s *duplicateState) renderRow(styles theme.Styles, width int, row duplicate
 		background = styles.Palette.Selected
 	}
 	body := styles.Body
+	muted := styles.Muted
 	accent := styles.Accent
 	success := styles.Success
 	if background != "" {
 		body = body.Background(background)
+		muted = muted.Background(background)
 		accent = accent.Background(background)
 		success = success.Background(background)
 	}
@@ -1372,35 +1483,54 @@ func (s *duplicateState) renderRow(styles theme.Styles, width int, row duplicate
 		for _, file := range group.Files {
 			total += file.Size
 		}
-		header := fmt.Sprintf("%d files  %s used  %s wasted", len(group.Files), humanBytes(total), humanBytes(group.Wasted))
+		header := fmt.Sprintf("● %d files · %s used · %s wasted", len(group.Files), humanBytes(total), humanBytes(group.Wasted))
 		if row.fuzzy {
-			header = fmt.Sprintf("%d files  %d%% similar  %s used  %s wasted",
+			header = fmt.Sprintf("≈ %d files · %d%% similar · %s used · %s wasted",
 				len(group.Files), int(math.Round(group.Similarity*100)), humanBytes(total), humanBytes(group.Wasted))
 		}
 		available := maxInt(4, width-2)
 		header = truncatePlain(header, available)
-		header += strings.Repeat(" ", maxInt(0, available-len([]rune(header))))
-		return prefix + accent.Render(header)
+		header += strings.Repeat(" ", maxInt(0, available-lipgloss.Width(header)))
+		headerStyle := success
+		if row.fuzzy {
+			headerStyle = styles.Warning
+			if background != "" {
+				headerStyle = headerStyle.Background(background)
+			}
+		}
+		return prefix + headerStyle.Render(header)
 	}
 
 	marker := body.Render("  ")
 	if selectedFile {
 		marker = success.Render("▌ ")
 	}
-	available := width - 4
+	connector := "├─ "
+	if row.file == len(group.Files)-1 {
+		connector = "└─ "
+	}
+	meta := humanBytes(file.Size)
+	room := maxInt(4, width-6-lipgloss.Width(meta))
 	builder := strings.Builder{}
 	builder.WriteString(prefix)
 	builder.WriteString(marker)
+	builder.WriteString(accent.Render(connector))
 	if s.options.NerdFonts {
 		builder.WriteString(body.Render(icons.File(file.Name) + " "))
-		available -= 2
+		room -= 2
 	}
-	available = maxInt(4, available)
-	path := truncatePlain(file.RelPath, available)
-	if background != "" {
-		path += strings.Repeat(" ", maxInt(0, available-len([]rune(path))))
-	}
+	room = maxInt(4, room)
+	path := truncateWidth(file.RelPath, room)
 	builder.WriteString(body.Render(path))
+	padding := maxInt(0, width-6-lipgloss.Width(path)-lipgloss.Width(meta))
+	if s.options.NerdFonts {
+		padding -= 2
+	}
+	if padding < 0 {
+		padding = 0
+	}
+	builder.WriteString(strings.Repeat(" ", padding))
+	builder.WriteString(muted.Render(meta))
 	return builder.String()
 }
 

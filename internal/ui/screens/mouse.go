@@ -22,6 +22,10 @@ const (
 	MouseButtonMiddle
 	// MouseButtonRight is the secondary button.
 	MouseButtonRight
+	// MouseButtonBackward is the extra back button on many mice.
+	MouseButtonBackward
+	// MouseButtonForward is the extra forward button on many mice.
+	MouseButtonForward
 )
 
 // MouseEvent carries content-relative cell coordinates. The router subtracts

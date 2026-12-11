@@ -1,7 +1,13 @@
 package screens
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/overlay"
@@ -31,6 +37,21 @@ func TestMouseWheelStepClamps(t *testing.T) {
 		if got := mouseWheelStep(height); got != want {
 			t.Fatalf("height %d step = %d, want %d", height, got, want)
 		}
+	}
+}
+
+func TestOverlayPlaceClamps(t *testing.T) {
+	box := "abc\ndef"
+	rect := overlay.PlaceBounds(box, 20, 10, 18, 9)
+	if rect.Left != 17 || rect.Top != 8 || rect.Right != 20 || rect.Bottom != 10 {
+		t.Fatalf("clamped bounds = %+v", rect)
+	}
+	if !rect.Contains(17, 9) {
+		t.Fatal("clamped box rejected its own cell")
+	}
+	rendered := strings.Split(ansi.Strip(overlay.Place("base", box, 20, 10, 18, 9)), "\n")
+	if strings.TrimSpace(rendered[8]) != "abc" || strings.TrimSpace(rendered[9]) != "def" {
+		t.Fatalf("placed rows = %q", rendered[8:])
 	}
 }
 
@@ -81,6 +102,174 @@ func TestExplorerMouseSelectsRowAndWheelScrolls(t *testing.T) {
 	finder = next.(FileExplorer)
 	if finder.state.cursor != 3 {
 		t.Fatalf("wheel cursor = %d, want clamped 3", finder.state.cursor)
+	}
+}
+
+func TestActionBarHitIsExact(t *testing.T) {
+	styles := testStyles()
+	actions := []Action{
+		{ID: "scan", Label: "[scan]"},
+		{ID: "cancel", Label: "[cancel]"},
+		{ID: "min", Label: "[min size]"},
+	}
+	plain := ansi.Strip(func() string {
+		bar, _ := renderActionBar(styles, actions, 200)
+		return bar
+	}())
+	if plain != "[scan]  [cancel]  [min size]" {
+		t.Fatalf("bar = %q", plain)
+	}
+	_, spans := renderActionBar(styles, actions, 200)
+	for _, span := range spans {
+		if got, ok := actionAt(spans, span.Start); !ok || got != span.ID {
+			t.Fatalf("first cell of %s mapped to %q ok=%v", span.ID, got, ok)
+		}
+		if got, ok := actionAt(spans, span.End-1); !ok || got != span.ID {
+			t.Fatalf("last cell of %s mapped to %q ok=%v", span.ID, got, ok)
+		}
+		if _, ok := actionAt(spans, span.End); ok {
+			t.Fatalf("cell after %s still mapped", span.ID)
+		}
+	}
+	if _, ok := actionAt(spans, len([]rune(plain))); ok {
+		t.Fatal("bar end mapped to an action")
+	}
+}
+
+func TestDuplicateScanChipStartsScan(t *testing.T) {
+	screen := NewDuplicates(DuplicateOptions{Root: t.TempDir()})
+	finder := screen.(DuplicateFinder)
+	_, spans := renderActionBar(testStyles(), duplicateActions, 200)
+	scan := spans[0]
+	event := MouseEvent{X: scan.Start, Y: 3, Button: MouseButtonLeft}
+	next, cmd := finder.HandleMouse(testStyles(), 80, 24, event)
+	finder = next.(DuplicateFinder)
+	if !finder.state.running {
+		t.Fatal("scan chip did not start a scan")
+	}
+	if cmd == nil {
+		t.Fatal("scan chip returned no command")
+	}
+	if finder.state.cancel != nil {
+		finder.state.cancel()
+	}
+}
+
+func TestTempAndStatsScanChipsStart(t *testing.T) {
+	temp := NewTemp(TempOptions{Root: t.TempDir()}).(TempFinder)
+	_, spans := renderActionBar(testStyles(), tempActions, 200)
+	next, cmd := temp.HandleMouse(testStyles(), 80, 24, MouseEvent{X: spans[0].Start, Y: 3, Button: MouseButtonLeft})
+	temp = next.(TempFinder)
+	if !temp.state.running || cmd == nil {
+		t.Fatal("temp scan chip did not start a scan")
+	}
+	if temp.state.cancel != nil {
+		temp.state.cancel()
+	}
+
+	stats := NewStats(StatsOptions{Root: t.TempDir()}).(StatsScreen)
+	_, spans = renderActionBar(testStyles(), statsActions, 200)
+	nextStats, cmd := stats.HandleMouse(testStyles(), 80, 24, MouseEvent{X: spans[0].Start, Y: 3, Button: MouseButtonLeft})
+	stats = nextStats.(StatsScreen)
+	if !stats.state.running || cmd == nil {
+		t.Fatal("stats scan chip did not start a scan")
+	}
+	if stats.state.cancel != nil {
+		stats.state.cancel()
+	}
+}
+
+func TestExplorerNavChipsAndContextMenu(t *testing.T) {
+	finder := NewExplorer(ExplorerOptions{Root: t.TempDir()}).(FileExplorer)
+	if got := renderExplorerNav(testStyles(), 100); !strings.Contains(ansi.Strip(got), "[back]") {
+		t.Fatalf("nav bar = %q", got)
+	}
+	_, spans := renderActionBar(testStyles(), explorerNavItems, 100)
+	next, _ := finder.HandleMouse(testStyles(), 100, 24, MouseEvent{X: spans[0].Start, Y: 3, Button: MouseButtonLeft})
+	finder = next.(FileExplorer)
+	if finder.state.status == "" {
+		t.Fatal("back chip produced no status")
+	}
+
+	// A right click opens the context menu instead of navigating.
+	next, _ = finder.HandleMouse(testStyles(), 100, 24, MouseEvent{X: 10, Y: 8, Button: MouseButtonRight})
+	finder = next.(FileExplorer)
+	if finder.state.menu == nil {
+		t.Fatal("right click did not open the context menu")
+	}
+	next, _ = finder.HandleMouse(testStyles(), 100, 24, MouseEvent{X: 1, Y: 1, Button: MouseButtonLeft})
+	finder = next.(FileExplorer)
+	if finder.state.menu != nil {
+		t.Fatal("click outside did not close the context menu")
+	}
+}
+
+func TestExplorerContextMenuClickRunsItem(t *testing.T) {
+	finder := NewExplorer(ExplorerOptions{Root: t.TempDir()}).(FileExplorer)
+	next, _ := finder.HandleMouse(testStyles(), 100, 30, MouseEvent{X: 4, Y: 8, Button: MouseButtonRight})
+	finder = next.(FileExplorer)
+	menu := finder.state.menu
+	if menu == nil || menu.x != 4 || menu.y != 8 {
+		t.Fatalf("menu = %+v, want it at the clicked cell", menu)
+	}
+
+	// The menu is placed at the clicked cell, so the label rows sit at the
+	// placed top plus one for the "Actions" title row.
+	box := finder.renderExplorerMenu(testStyles())
+	rect := overlay.PlaceBounds(box, 100, 30, menu.x+1, menu.y)
+	labelRow := -1
+	for index, item := range explorerMenuItems {
+		if item.id == "refresh" {
+			labelRow = index
+		}
+	}
+	if labelRow < 0 {
+		t.Fatal("refresh is missing from the menu")
+	}
+	clickMenu := func(x, y int) tea.Cmd {
+		next, cmd := finder.HandleMouse(testStyles(), 100, 30, MouseEvent{X: x, Y: y, Button: MouseButtonLeft})
+		finder = next.(FileExplorer)
+		return cmd
+	}
+
+	// A click outside the placed menu closes it without running anything.
+	clickMenu(rect.Left+2, rect.Bottom+1)
+	if finder.state.menu != nil {
+		t.Fatal("a click outside the placed menu should close it")
+	}
+
+	// Reopen and run one item; the menu closes and the command reports.
+	next, _ = finder.HandleMouse(testStyles(), 100, 30, MouseEvent{X: 4, Y: 8, Button: MouseButtonRight})
+	finder = next.(FileExplorer)
+	clickMenu(rect.Left+2, rect.Top+1+labelRow)
+	if finder.state.menu != nil {
+		t.Fatal("running a menu item left the menu open")
+	}
+	if finder.state.status == "" {
+		t.Fatal("refresh from the context menu produced no status")
+	}
+}
+
+func TestExplorerSideButtonsFollowHistory(t *testing.T) {
+	root := t.TempDir()
+	child := filepath.Join(root, "child")
+	if err := os.Mkdir(child, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	finder := NewExplorer(ExplorerOptions{Root: root}).(FileExplorer)
+	finder.state.navigate(child, root)
+	if finder.state.cwd != child {
+		t.Fatalf("cwd = %q", finder.state.cwd)
+	}
+	next, _ := finder.HandleMouse(testStyles(), 100, 30, MouseEvent{Button: MouseButtonBackward})
+	finder = next.(FileExplorer)
+	if finder.state.cwd != root {
+		t.Fatalf("back button left cwd at %q", finder.state.cwd)
+	}
+	next, _ = finder.HandleMouse(testStyles(), 100, 30, MouseEvent{Button: MouseButtonForward})
+	finder = next.(FileExplorer)
+	if finder.state.cwd != child {
+		t.Fatalf("forward button left cwd at %q", finder.state.cwd)
 	}
 }
 

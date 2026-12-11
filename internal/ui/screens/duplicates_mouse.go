@@ -72,6 +72,10 @@ func (d DuplicateFinder) HandleMouse(styles theme.Styles, width, height int, eve
 		return d, nil
 	}
 
+	if id, ok := actionBarHit(styles, duplicateActions, width, event.X, event.Y, 3, event); ok {
+		return d.runAction(id)
+	}
+
 	if event.Wheel != 0 {
 		state.cursor = clampMouseIndex(state.cursor+event.Wheel*mouseWheelStep(height), len(state.rows))
 		state.normalizeCursor()

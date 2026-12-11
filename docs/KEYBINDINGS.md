@@ -24,9 +24,18 @@ Mouse reporting is on by default; set `ui.mouse = false` to turn it off.
 | Wheel over the content | Scroll the active list by a small page step. |
 | Click a list row | Select it. In Settings it moves the focused field. |
 | Double click a row | Run the row's primary action: open in Explorer, file info in Duplicates and Temp files, activate the field in Settings. |
-| Right click in Explorer | Go to the parent directory. |
+| Click an action chip | Run that chip. Every tab paints one row of `[bracketed]` chips under the status line. |
+| Right click in Explorer | Open the Explorer context menu at the pointer. It offers open, history, parent, reload, analyze, copy path, info, edit, rename, new folder, new file, and delete. `esc` or a click outside closes it. |
+| Mouse back / forward button | Move through the Explorer history. |
 | Click outside a popup | Cancel a delete, rename, or move confirmation, or close help, file info, paste, and prompts. |
 | Click a popup action row | Run paste in the paste popup, hash in the file-info popup, or close file info. |
+
+The action chips replace the blank spacer row above each list, so the list
+geometry does not move. The Explorer row reads
+`[back] [forward] [up] [reload] [analyze] [menu]`; Duplicates, Temp files, and
+Statistics show `[scan] [cancel]` plus their own options; Overview shows
+`[scan] [cancel]`. A chip hit-tests by its exact rendered cells, so a click on
+the gap or on the last character decides correctly.
 
 Destructive confirmation dialogs stay keyboard-confirmed: a click outside
 cancels them, but no click deletes anything. Clicks on the header and footer do

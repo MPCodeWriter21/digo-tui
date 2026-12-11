@@ -377,6 +377,14 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 	}
 	if scanDirectories {
 		result.DirectoryGroups = matchDirectories(entries, groups, aliases, ctx.Err)
+		// A file inside a matching tree is already represented by the
+		// directory group. Listing it again in a file group would make the
+		// same bytes look like two independent duplicate sets and let a
+		// delete action remove it twice.
+		if len(result.DirectoryGroups) > 0 {
+			result.Groups = excludeDirectoryMembers(result.Groups, result.DirectoryGroups)
+			result.FuzzyGroups = excludeDirectoryMembers(result.FuzzyGroups, result.DirectoryGroups)
+		}
 	}
 	reporter.update(func(progress *DuplicateProgress) {
 		progress.Phase = DuplicateDone

@@ -235,6 +235,33 @@ func (s OverviewScreen) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	return s, nil
 }
 
+// overviewActions are the clickable chips above the report.
+var overviewActions = []Action{
+	{ID: "scan", Label: "[scan]"},
+	{ID: "cancel", Label: "[cancel]"},
+}
+
+// runAction runs one clickable chip.
+func (s OverviewScreen) runAction(id string) (Screen, tea.Cmd) {
+	state := s.state
+	switch id {
+	case "scan":
+		if state.running {
+			state.status = "An analysis is already running. Press c to cancel it."
+			return s, nil
+		}
+		return s, s.startScan()
+	case "cancel":
+		if !state.running || state.cancel == nil {
+			state.status = "No analysis is running."
+			return s, nil
+		}
+		state.cancel()
+		state.status = "Cancelling the analysis..."
+	}
+	return s, nil
+}
+
 // activate follows the cursor's section link.
 func (s OverviewScreen) activate() tea.Cmd {
 	state := s.state
@@ -498,10 +525,11 @@ func (s OverviewScreen) View(styles theme.Styles, width, height int) string {
 		statusStyle = styles.Error
 	}
 	top = append(top, statusStyle.Render(truncatePlain(state.statusText(), width)))
+	bar, _ := renderActionBar(styles, overviewActions, width)
+	top = append(top, bar)
 	if state.running {
 		top = append(top, styles.Muted.Render(truncatePlain(state.progressText(), width)))
 	}
-	top = append(top, "")
 
 	footer := styles.Muted.Render(truncatePlain(
 		"enter/s scan or open  r rescan  c cancel  j/k move  ? help", width))

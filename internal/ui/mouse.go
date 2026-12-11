@@ -29,9 +29,18 @@ type tabSpan struct {
 	end   int
 }
 
+// tabCellWidth is the width the tab bar gives one title. Both tab styles use
+// horizontal padding of one cell, so the styled cell is two cells wider than
+// the title. Counting the padding keeps clicks precise; without it every later
+// tab is hit one cell too far left.
+func tabCellWidth(title string) int {
+	return lipgloss.Width(title) + 2
+}
+
 // tabSpans returns the cell range of every tab. A false compact argument means
 // the full bar fits; nil spans plus true means the bar fell back to the compact
-// layout.
+// layout. Spans include the styled padding, so every visible tab cell is a
+// target.
 func tabSpans(catalog []screens.Descriptor, width int) ([]tabSpan, bool) {
 	if width <= 0 {
 		return nil, true
@@ -41,7 +50,7 @@ func tabSpans(catalog []screens.Descriptor, width int) ([]tabSpan, bool) {
 		if index > 0 {
 			total++
 		}
-		total += lipgloss.Width(descriptor.Title)
+		total += tabCellWidth(descriptor.Title)
 	}
 	if total > width {
 		return nil, true
@@ -49,7 +58,7 @@ func tabSpans(catalog []screens.Descriptor, width int) ([]tabSpan, bool) {
 	spans := make([]tabSpan, 0, len(catalog))
 	start := 0
 	for index, descriptor := range catalog {
-		size := lipgloss.Width(descriptor.Title)
+		size := tabCellWidth(descriptor.Title)
 		spans = append(spans, tabSpan{index: index, start: start, end: start + size})
 		start += size + 1
 	}
@@ -158,7 +167,8 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	if wheel == 0 && event.Button != tea.MouseButtonLeft && event.Button != tea.MouseButtonRight {
+	if wheel == 0 && event.Button != tea.MouseButtonLeft && event.Button != tea.MouseButtonRight &&
+		event.Button != tea.MouseButtonBackward && event.Button != tea.MouseButtonForward {
 		return m, nil
 	}
 
@@ -189,6 +199,10 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		button = screens.MouseButtonRight
 	case tea.MouseButtonMiddle:
 		button = screens.MouseButtonMiddle
+	case tea.MouseButtonBackward:
+		button = screens.MouseButtonBackward
+	case tea.MouseButtonForward:
+		button = screens.MouseButtonForward
 	}
 	mouse := screens.MouseEvent{
 		X:      relX,

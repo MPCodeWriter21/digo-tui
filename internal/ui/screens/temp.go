@@ -250,18 +250,9 @@ func (t TempFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 
 	switch state.options.Keys.Resolve("temp", key.String()) {
 	case "enter", "s":
-		if state.running {
-			state.status = "A scan is already running. Press c to cancel it."
-			return t, nil
-		}
-		return t, t.startScan()
+		return t.runAction("scan")
 	case "c":
-		if !state.running || state.cancel == nil {
-			state.status = "No scan is running."
-			return t, nil
-		}
-		state.cancel()
-		state.status = "Cancelling the scan..."
+		return t.runAction("cancel")
 	case "up", "k":
 		state.move(-1)
 	case "down", "j":
@@ -298,6 +289,33 @@ func (t TempFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return t.openMoveDialog()
 	case "u":
 		return t.undoRename()
+	}
+	return t, nil
+}
+
+// tempActions are the clickable chips above the temp-item list.
+var tempActions = []Action{
+	{ID: "scan", Label: "[scan]"},
+	{ID: "cancel", Label: "[cancel]"},
+}
+
+// runAction runs one clickable chip.
+func (t TempFinder) runAction(id string) (Screen, tea.Cmd) {
+	state := t.state
+	switch id {
+	case "scan":
+		if state.running {
+			state.status = "A scan is already running. Press c to cancel it."
+			return t, nil
+		}
+		return t, t.startScan()
+	case "cancel":
+		if !state.running || state.cancel == nil {
+			state.status = "No scan is running."
+			return t, nil
+		}
+		state.cancel()
+		state.status = "Cancelling the scan..."
 	}
 	return t, nil
 }
@@ -821,7 +839,8 @@ func (t TempFinder) View(styles theme.Styles, width, height int) string {
 	if state.err != nil {
 		statusStyle = styles.Error
 	}
-	lines = append(lines, statusStyle.Render(truncatePlain(state.statusText(width), width)), "")
+	bar, _ := renderActionBar(styles, tempActions, width)
+	lines = append(lines, statusStyle.Render(truncatePlain(state.statusText(width), width)), bar)
 
 	if len(state.rows) == 0 {
 		lines = append(lines, t.emptyLines(styles, width)...)

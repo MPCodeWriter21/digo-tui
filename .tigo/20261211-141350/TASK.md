@@ -1,6 +1,6 @@
 # Fix mouse precision and add Explorer context menu
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 55
 - TAGS: ui, mouse, explorer, v1
 
