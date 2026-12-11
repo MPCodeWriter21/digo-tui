@@ -29,6 +29,7 @@ const (
 	UserFileName = "config.toml"
 
 	defaultTheme       = "digo-dark"
+	defaultScope       = "files"
 	defaultStartScreen = "explorer"
 	defaultSampleBytes = 4 * 1024
 	defaultMinBytes    = 4 * 1024
@@ -103,9 +104,11 @@ type AnalysisConfig struct {
 
 // DuplicateConfig holds duplicate-finder defaults.
 type DuplicateConfig struct {
-	Strategy    Strategy `toml:"strategy"`
-	SampleBytes int64    `toml:"sample_bytes"`
-	MinSize     int64    `toml:"min_size"`
+	Strategy Strategy `toml:"strategy"`
+	// Scope selects files, directories, or both.
+	Scope       string `toml:"scope"`
+	SampleBytes int64  `toml:"sample_bytes"`
+	MinSize     int64  `toml:"min_size"`
 	// FuzzyThreshold is the minimum similarity for media-name-fuzzy matching.
 	FuzzyThreshold float64 `toml:"fuzzy_threshold"`
 	// MediaFuzzy enables similar-title matching for the media-name strategy.
@@ -190,6 +193,7 @@ func Defaults() Config {
 		},
 		Duplicates: DuplicateConfig{
 			Strategy:       StrategySizeSamples,
+			Scope:          defaultScope,
 			SampleBytes:    defaultSampleBytes,
 			MinSize:        defaultMinBytes,
 			FuzzyThreshold: defaultFuzzyThreshold,
@@ -234,6 +238,11 @@ func (c Config) Validate() error {
 	}
 	if c.Duplicates.MinSize < 0 {
 		problems = append(problems, errors.New("duplicates.min_size must be zero or greater"))
+	}
+	switch c.Duplicates.Scope {
+	case "", "files", "directories", "both":
+	default:
+		problems = append(problems, fmt.Errorf("duplicates.scope %q must be files, directories, or both", c.Duplicates.Scope))
 	}
 	if c.Duplicates.FuzzyThreshold < 0 || c.Duplicates.FuzzyThreshold > 1 {
 		problems = append(problems, errors.New("duplicates.fuzzy_threshold must be between 0 and 1"))

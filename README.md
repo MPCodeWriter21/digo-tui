@@ -35,11 +35,13 @@ and even function as a file explorer.
   refresh automatically when the directory changes, jump to paths, copy paths,
   reveal entries in the OS file manager, and launch duplicate or temp-file
   analyses on any directory.
-- **Duplicate finder** — configurable strategies: size + first/last-KB
-  samples (default), full hash, full-bytes comparison, exact-name matching,
-  and media-title matching (normalized, optional fuzzy) for the same video or
-  audio at different qualities or encodings. A minimum file size skips tiny
-  files before they are scanned.
+- **Duplicate finder** — composable AND/OR rules built from size,
+  first/last-KB samples (default), full hash, full-bytes comparison,
+  exact-name, and media-title clauses (normalized, optional fuzzy) for the
+  same video or audio at different qualities or encodings. It can compare
+  whole directory trees as well as single files, and an in-app editor builds,
+  previews, saves, and runs rule sets. A minimum file size skips tiny files
+  before they are scanned.
 - **Temp/useless file finder** — built-in and custom patterns, empty files
   and directories, broken symlinks.
 - **File-type statistics** — percentage breakdowns by count and size, with
@@ -128,6 +130,7 @@ start_screen = "explorer"
 
 [duplicates]
 strategy = "size-samples"
+scope = "files"
 sample_bytes = 4096
 min_size = 4096
 fuzzy_threshold = 0.85
@@ -146,6 +149,8 @@ extensions = ["tmp"]
 - [x] File explorer
 - [x] Analysis engine (walker + filters)
 - [x] Duplicate finder with configurable strategies
+- [x] Composable AND/OR duplicate rules with an in-app editor
+- [x] Whole-directory duplicate detection with one-key copy selection
 - [x] Media-title duplicate matching (normalized + optional fuzzy)
 - [x] Temp/useless-file finder
 - [x] Special-directory recognition (git, venvs, editor and browser profiles)

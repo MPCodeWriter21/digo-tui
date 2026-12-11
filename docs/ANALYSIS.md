@@ -209,6 +209,37 @@ returned separately in `DuplicateResult.FuzzyGroups` with their similarity
 score, and the Duplicates screen lists them under a divider. Select-all never
 selects a fuzzy group; selecting one takes an explicit key press.
 
+### Duplicate directories
+
+Set `duplicates.scope = "directories"` or `"both"`, or press `T` in the
+Duplicates tab to cycle files, directories, and both. With a directory scope,
+the matcher walks the tree bottom-up and builds one signature per directory
+from the sorted child names, entry kinds, sizes, file content keys, and
+symlink targets; modification times are ignored. File content keys come from
+the same rule engine as the file matcher, so `full-hash` or `full-bytes` gives
+a byte-identical comparison while the default samples only the first and last
+4 KiB. Symlinks are never followed: a link is compared by its stored target,
+and a broken link is distinct from a working one. Empty directories compare as
+empty.
+
+Files below `duplicates.min_size` still take part in directory comparison;
+the minimum only filters the file list. Filters and `analysis.max_depth` prune
+the walk first, so a pruned entry is absent from every tree. Hard-link aliases
+borrow the content key of the file they alias.
+
+Every directory with at least two identical trees becomes a group. Groups sort
+parents first, and a group whose copies sit inside an already reported tree is
+dropped, so an identical parent does not flood the result with its children.
+`DirectoryResult.DirectoryGroups` carries one shared nested file list per
+group; `Wasted` is the copy size times the extra copies.
+
+Directory rows render the group header, one row per copy root, and the shared
+nested file list. `D` selects the oldest copy of every group, keeping at least
+one copy; `N` selects all but the newest copy. Space toggles one copy root.
+Deleting a directory uses the same trash confirmation as files and lists the
+directory count and total size; the dialog warns when a selected directory
+contains the scan root or the current working directory.
+
 The Explorer can start a duplicate or temp-file scan on a directory with `a`;
 the router switches to the target tab and calls its `Analyze` method. Scans
 started that way replace any scan already running on that tab. Each analysis

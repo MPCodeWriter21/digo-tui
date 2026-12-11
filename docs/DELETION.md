@@ -21,6 +21,12 @@ so instead of reporting a misleading `0 B`. Sizes that cannot be read are
 reported as unavailable. Trash confirmation uses the warning palette; permanent
 deletion uses the error palette and a red border.
 
+Directory copies selected from the Duplicates tab are deleted with the same
+flow. Their sizes are already known from the scan, so the dialog lists the
+directory count and total size at once. The dialog warns when a selected
+directory contains the scan root or the current working directory; it never
+skips the confirmation for that case.
+
 ## API
 
 ```go

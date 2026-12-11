@@ -1,6 +1,6 @@
 # Detect duplicate directories and allow selective deletion
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 55
 - TAGS: duplicates, analyzer, ui, v1
 

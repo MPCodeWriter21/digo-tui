@@ -29,6 +29,7 @@ project-local file wins over the user file.
 | `analysis.workers` | int | `0` | Scan concurrency; `0` means one worker per CPU. |
 | `analysis.overview_top` | int | `10` | Rows shown for file types, largest files, and special directories in the Overview. `0` uses 10. |
 | `duplicates.strategy` | string | `"size-samples"` | `size-samples`, `full-hash`, `full-bytes`, `name`, `media-name`, or `media-name-fuzzy`. Ignored when `duplicates.rules` is set. |
+| `duplicates.scope` | string | `"files"` | `files`, `directories`, or `both`. The Duplicates tab toggles it at runtime with `T`. |
 | `duplicates.sample_bytes` | int | `4096` | Bytes sampled from the start and end of a file. |
 | `duplicates.min_size` | int | `4096` | Files smaller than this are skipped by the walker and never compared. |
 | `duplicates.fuzzy_threshold` | float | `0.85` | Minimum normalized-title similarity for `media-name-fuzzy`, between `0` and `1`. |
@@ -76,6 +77,7 @@ workers = 0
 
 [duplicates]
 strategy = "size-samples"
+scope = "files"
 sample_bytes = 4096
 min_size = 4096
 fuzzy_threshold = 0.85

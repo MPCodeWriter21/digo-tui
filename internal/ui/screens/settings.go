@@ -69,6 +69,7 @@ var settingFields = []settingField{
 	{Key: "analysis.overview_top", Label: "Overview rows", Kind: settingInt, Hint: "file types, largest files, and special directories listed"},
 	{Key: "duplicates.strategy", Label: "Duplicate strategy", Kind: settingChoice, Hint: "left/right cycles the matching strategy"},
 	{Key: "duplicates.rules", Label: "Duplicate rules", Kind: settingReadOnly, Hint: "read-only here; press R in the Duplicates tab to edit and run rules"},
+	{Key: "duplicates.scope", Label: "Duplicate scope", Kind: settingChoice, Hint: "left/right cycles files, directories, or both"},
 	{Key: "duplicates.sample_bytes", Label: "Sample bytes", Kind: settingInt, Hint: "bytes sampled per end; enter accepts suffixes"},
 	{Key: "duplicates.min_size", Label: "Minimum size", Kind: settingInt, Hint: "smaller files are skipped; enter accepts suffixes"},
 	{Key: "duplicates.media_fuzzy", Label: "Media fuzzy", Kind: settingBool, Hint: "space enables similar-title matching for media-name"},
@@ -84,6 +85,8 @@ var settingFields = []settingField{
 var duplicateStrategyChoices = []string{
 	"size-samples", "full-hash", "full-bytes", "name", "media-name", "media-name-fuzzy",
 }
+
+var duplicateScopeChoices = []string{"files", "directories", "both"}
 
 type settingsState struct {
 	original config.Config
@@ -425,6 +428,8 @@ func (s *settingsState) adjust(field settingField, delta int) {
 	case "duplicates.strategy":
 		s.form.Duplicates.Strategy = config.Strategy(cycleChoice(
 			string(s.form.Duplicates.Strategy), duplicateStrategyChoices, delta))
+	case "duplicates.scope":
+		s.form.Duplicates.Scope = cycleChoice(s.form.Duplicates.Scope, duplicateScopeChoices, delta)
 	case "analysis.max_depth":
 		s.form.Analysis.MaxDepth = clampInt(s.form.Analysis.MaxDepth+delta, 0, 1024)
 	case "analysis.workers":
@@ -630,6 +635,11 @@ func (s *settingsState) display(field settingField) string {
 			return label
 		}
 		return "strategy: " + string(s.form.Duplicates.Strategy)
+	case "duplicates.scope":
+		if s.form.Duplicates.Scope == "" {
+			return "files"
+		}
+		return s.form.Duplicates.Scope
 	case "duplicates.sample_bytes":
 		return fmt.Sprintf("%s (%d bytes)", humanBytes(s.form.Duplicates.SampleBytes), s.form.Duplicates.SampleBytes)
 	case "duplicates.min_size":

@@ -26,10 +26,11 @@ type deleteTarget struct {
 // deleteDialog is the shared confirmation prompt used by screens that delete
 // files. Trash is the default; permanent deletion needs the typed word.
 type deleteDialog struct {
-	mode    trash.Mode
-	targets []deleteTarget
-	typed   string
-	notice  string
+	mode     trash.Mode
+	targets  []deleteTarget
+	typed    string
+	notice   string
+	warnings []string
 }
 
 type deleteDoneEvent struct {
@@ -244,6 +245,9 @@ func (d *deleteDialog) view(styles theme.Styles, width, height int) string {
 		)
 	}
 
+	for _, warning := range d.warnings {
+		lines = append(lines, styles.Warning.Render(truncatePlain(warning, textWidth)))
+	}
 	if d.notice != "" {
 		lines = append(lines, "", styles.Warning.Render(truncatePlain(d.notice, textWidth)))
 	}

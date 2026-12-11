@@ -100,6 +100,10 @@ func Run(opts Options) error {
 	if err != nil {
 		return fmt.Errorf("invalid duplicate rules: %w", err)
 	}
+	duplicateScope := analyzer.DuplicateScope(cfg.Duplicates.Scope)
+	if duplicateScope == "" {
+		duplicateScope = analyzer.DuplicateScopeFiles
+	}
 	filterSet, err := cfg.Filters.Build()
 	if err != nil {
 		return fmt.Errorf("invalid filters: %w", err)
@@ -178,6 +182,7 @@ func Run(opts Options) error {
 			Root:                      startPath,
 			Rules:                     duplicateRules,
 			Strategy:                  duplicateStrategy,
+			Scope:                     duplicateScope,
 			SampleSize:                cfg.Duplicates.SampleBytes,
 			MinSize:                   cfg.Duplicates.MinSize,
 			MaxDepth:                  cfg.Analysis.MaxDepth,

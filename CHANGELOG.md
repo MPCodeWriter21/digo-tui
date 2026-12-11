@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   editing TOML. Clauses run cheapest first and hashes or byte comparisons are
   cached once per file and shared by every group. Existing `duplicates.strategy`
   values keep their behavior.
+- Whole-directory duplicate detection: `duplicates.scope` selects files,
+  directories, or both. Trees are compared bottom-up by relative paths, entry
+  kinds, sizes, symlink targets, and the file rules; a matching parent
+  suppresses its nested matches. The Duplicates tab renders directory groups
+  with copy roots and a shared nested file list, `D` selects one copy per
+  group, `N` selects all but the newest, and deletion uses the trash dialog
+  with a warning when a directory contains the scan root or the working
+  directory.
 - Named theme registry with 13 palettes: the Digo dark and light defaults,
   Catppuccin Mocha and Latte, Dracula, Nord, Gruvbox dark and light, Solarized
   dark and light, Tokyo Night, Atom One Dark, and Monokai.

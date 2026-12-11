@@ -66,6 +66,47 @@ func ParseDuplicateStrategy(value string) (DuplicateStrategy, error) {
 	return strategy, nil
 }
 
+// DuplicateScope selects what a duplicate scan compares.
+type DuplicateScope string
+
+const (
+	// DuplicateScopeFiles compares regular files.
+	DuplicateScopeFiles DuplicateScope = "files"
+	// DuplicateScopeDirectories compares whole directory trees.
+	DuplicateScopeDirectories DuplicateScope = "directories"
+	// DuplicateScopeBoth compares files and directory trees.
+	DuplicateScopeBoth DuplicateScope = "both"
+)
+
+// Valid reports whether s is a known scan scope.
+func (s DuplicateScope) Valid() bool {
+	switch s {
+	case DuplicateScopeFiles, DuplicateScopeDirectories, DuplicateScopeBoth:
+		return true
+	default:
+		return false
+	}
+}
+
+// IncludesFiles reports whether the scan reports file groups.
+func (s DuplicateScope) IncludesFiles() bool {
+	return s == DuplicateScopeFiles || s == DuplicateScopeBoth
+}
+
+// IncludesDirectories reports whether the scan reports directory groups.
+func (s DuplicateScope) IncludesDirectories() bool {
+	return s == DuplicateScopeDirectories || s == DuplicateScopeBoth
+}
+
+// ParseDuplicateScope converts a configuration value to a scope.
+func ParseDuplicateScope(value string) (DuplicateScope, error) {
+	scope := DuplicateScope(strings.ToLower(strings.TrimSpace(value)))
+	if !scope.Valid() {
+		return "", fmt.Errorf("unknown duplicate scope %q", value)
+	}
+	return scope, nil
+}
+
 // DuplicatePhase names the stage of a duplicate scan.
 type DuplicatePhase string
 
@@ -101,11 +142,13 @@ type DuplicateOptions struct {
 	// OR-ed and the clauses inside one group are AND-ed.
 	Rules      DuplicateRules
 	SampleSize int64
-	MinSize    int64
-	MaxDepth   int
-	Workers    int
-	Filters    filters.Set
-	Progress   func(DuplicateProgress)
+	// Scope selects files, directories, or both. Empty means files.
+	Scope    DuplicateScope
+	MinSize  int64
+	MaxDepth int
+	Workers  int
+	Filters  filters.Set
+	Progress func(DuplicateProgress)
 	// FuzzyThreshold is the minimum media-title similarity for fuzzy matching.
 	// Zero uses DefaultFuzzyThreshold.
 	FuzzyThreshold float64
@@ -135,17 +178,29 @@ type DuplicateGroup struct {
 	Similarity float64
 }
 
-// DuplicateResult summarises a scan. Files counts regular files at or above
-// MinSize; smaller files never leave the walker. Candidates counts those files
-// after hard-link aliases are removed. Bytes is the total size of the
-// candidates.
+// DuplicateResult summarises a scan. Files counts the regular files the walker
+// emitted. Candidates counts the files at or above MinSize after hard-link
+// aliases are removed, and Bytes is their total size. A directory scope keeps
+// small files in Files so tree comparison stays correct.
 type DuplicateResult struct {
 	Groups      []DuplicateGroup
 	FuzzyGroups []DuplicateGroup
-	Files       int64
-	Candidates  int64
-	Bytes       int64
-	Errors      []PathError
+	// DirectoryGroups holds identical directory trees when the scope includes
+	// directories.
+	DirectoryGroups []DirectoryGroup
+	Files           int64
+	Candidates      int64
+	Bytes           int64
+	Errors          []PathError
+}
+
+// DirectoryWasted returns the wasted space across the directory groups.
+func (r DuplicateResult) DirectoryWasted() int64 {
+	var total int64
+	for _, group := range r.DirectoryGroups {
+		total += group.Wasted
+	}
+	return total
 }
 
 // Wasted returns the total wasted space across every group.
@@ -164,9 +219,10 @@ type duplicateCandidate struct {
 	entry Entry
 }
 
-// FindDuplicates scans opts.Root for duplicate files. Symlinks are recorded by
-// the walker but never considered, and hard-link aliases count once. A
-// cancelled scan returns the partial result and the context error.
+// FindDuplicates scans opts.Root for duplicate files, directory trees, or
+// both. Symlinks are recorded by the walker but never followed or considered
+// as file candidates, and hard-link aliases count once. A cancelled scan
+// returns the partial result and the context error.
 func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult, error) {
 	var result DuplicateResult
 
@@ -207,14 +263,32 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 		workers = maxWorkers
 	}
 
-	var candidates []duplicateCandidate
-	var files int64
+	scope := opts.Scope
+	if scope == "" {
+		scope = DuplicateScopeFiles
+	}
+	if !scope.Valid() {
+		return result, fmt.Errorf("unknown duplicate scope %q", scope)
+	}
+	scanDirectories := scope.IncludesDirectories()
 
+	var (
+		candidates []duplicateCandidate
+		entries    []Entry
+		files      int64
+	)
+
+	minFileSize := opts.MinSize
+	if scanDirectories {
+		// Directory comparison needs every file, including files below the
+		// file-reporting minimum.
+		minFileSize = 0
+	}
 	walkResult, walkErr := Walk(ctx, Options{
 		Root:              opts.Root,
 		Workers:           opts.Workers,
 		MaxDepth:          opts.MaxDepth,
-		MinFileSize:       opts.MinSize,
+		MinFileSize:       minFileSize,
 		Filters:           opts.Filters,
 		TrackFileIdentity: true,
 		Progress: func(progress Progress) {
@@ -230,11 +304,14 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 			})
 		},
 		Visit: func(entry Entry) error {
+			if scanDirectories {
+				entries = append(entries, entry)
+			}
 			if !entry.IsFile() {
 				return nil
 			}
 			files++
-			if entry.Size < opts.MinSize {
+			if !scanDirectories && entry.Size < opts.MinSize {
 				return nil
 			}
 			candidates = append(candidates, duplicateCandidate{entry: entry})
@@ -259,10 +336,12 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 	}
 	reporter.force()
 
-	candidates, prepareErr := uniqueCandidates(ctx, candidates, workers, reporter)
-	result.Candidates = int64(len(candidates))
+	candidates, aliases, prepareErr := uniqueCandidates(ctx, candidates, workers, reporter)
+	result.Candidates = int64(eligibleCount(candidates, opts.MinSize))
 	for _, candidate := range candidates {
-		result.Bytes += candidate.entry.Size
+		if candidate.entry.Size >= opts.MinSize {
+			result.Bytes += candidate.entry.Size
+		}
 	}
 	if prepareErr != nil {
 		reporter.update(func(progress *DuplicateProgress) {
@@ -286,12 +365,22 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 
 	engine := newRuleEngine(ctx, candidates, workers, reporter, opts)
 	groups, fuzzyGroups, ruleErrs, ruleErr := engine.run(rules)
-	result.Groups = groups
-	result.FuzzyGroups = fuzzyGroups
 	result.Errors = append(result.Errors, ruleErrs...)
+	if scope.IncludesFiles() {
+		displayGroups, displayFuzzy := groups, fuzzyGroups
+		if scanDirectories && opts.MinSize > 0 {
+			displayGroups = filterGroupsByMinSize(groups, opts.MinSize)
+			displayFuzzy = filterGroupsByMinSize(fuzzyGroups, opts.MinSize)
+		}
+		result.Groups = displayGroups
+		result.FuzzyGroups = displayFuzzy
+	}
+	if scanDirectories {
+		result.DirectoryGroups = matchDirectories(entries, groups, aliases, ctx.Err)
+	}
 	reporter.update(func(progress *DuplicateProgress) {
 		progress.Phase = DuplicateDone
-		progress.Groups = len(result.Groups)
+		progress.Groups = len(result.Groups) + len(result.DirectoryGroups)
 		progress.Errors = len(result.Errors)
 	})
 	reporter.force()
@@ -314,7 +403,7 @@ func uniqueCandidates(
 	candidates []duplicateCandidate,
 	workers int,
 	reporter *duplicateReporter,
-) ([]duplicateCandidate, error) {
+) ([]duplicateCandidate, map[string]string, error) {
 	sort.Slice(candidates, func(i, j int) bool {
 		return candidates[i].entry.RelPath < candidates[j].entry.RelPath
 	})
@@ -330,6 +419,8 @@ func uniqueCandidates(
 	}
 
 	keep := make([]bool, len(candidates))
+	aliases := make(map[string]string)
+	var aliasMu sync.Mutex
 	parallelFor(ctx, workers, len(buckets), func(bucketIndex int) {
 		indices := buckets[bucketIndex]
 		if len(indices) == 1 {
@@ -338,7 +429,7 @@ func uniqueCandidates(
 			return
 		}
 
-		seen := make(map[string]struct{}, len(indices))
+		seen := make(map[string]string, len(indices))
 		for _, index := range indices {
 			if ctx.Err() != nil {
 				return
@@ -346,10 +437,13 @@ func uniqueCandidates(
 			entry := candidates[index].entry
 			duplicate := false
 			if key, ok := fileIdentity(entry.Path, entry.fileInfo); ok {
-				if _, exists := seen[key]; exists {
+				if survivor, exists := seen[key]; exists {
+					aliasMu.Lock()
+					aliases[entry.Path] = survivor
+					aliasMu.Unlock()
 					duplicate = true
 				} else {
-					seen[key] = struct{}{}
+					seen[key] = entry.Path
 				}
 			}
 			if !duplicate {
@@ -365,7 +459,47 @@ func uniqueCandidates(
 			unique = append(unique, candidates[index])
 		}
 	}
-	return unique, ctx.Err()
+	return unique, aliases, ctx.Err()
+}
+
+// eligibleCount counts candidates at or above the file-reporting minimum.
+func eligibleCount(candidates []duplicateCandidate, minSize int64) int {
+	total := 0
+	for _, candidate := range candidates {
+		if candidate.entry.Size >= minSize {
+			total++
+		}
+	}
+	return total
+}
+
+// filterGroupsByMinSize drops files below minSize from display groups.
+func filterGroupsByMinSize(groups []DuplicateGroup, minSize int64) []DuplicateGroup {
+	out := make([]DuplicateGroup, 0, len(groups))
+	for _, group := range groups {
+		files := make([]DuplicateFile, 0, len(group.Files))
+		for _, file := range group.Files {
+			if file.Size >= minSize {
+				files = append(files, file)
+			}
+		}
+		if len(files) < 2 {
+			continue
+		}
+		var total, largest int64
+		for _, file := range files {
+			total += file.Size
+			if file.Size > largest {
+				largest = file.Size
+			}
+		}
+		group.Files = files
+		group.Size = largest
+		group.Wasted = total - largest
+		out = append(out, group)
+	}
+	sortGroups(out)
+	return out
 }
 
 func mediaBucketKey(name string, normalizer *MediaNormalizer, crossExtension bool) (string, bool) {

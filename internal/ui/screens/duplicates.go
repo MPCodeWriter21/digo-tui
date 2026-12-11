@@ -29,8 +29,10 @@ import (
 type DuplicateOptions struct {
 	Root string
 	// Rules overrides Strategy when it holds at least one group.
-	Rules      analyzer.DuplicateRules
-	Strategy   analyzer.DuplicateStrategy
+	Rules    analyzer.DuplicateRules
+	Strategy analyzer.DuplicateStrategy
+	// Scope selects files, directories, or both. Empty means files.
+	Scope      analyzer.DuplicateScope
 	SampleSize int64
 	MinSize    int64
 	MaxDepth   int
@@ -68,10 +70,20 @@ type duplicateRow struct {
 	fuzzy bool
 	// section renders a non-selectable divider before the fuzzy groups.
 	section string
+	// dirGroup is the directory group index, or -1 for a file row.
+	dirGroup int
+	// dirCopy is -1 for the directory group header and the copy index
+	// otherwise.
+	dirCopy int
+	// dirEntry is -1 for a copy root and a nested file index otherwise.
+	dirEntry int
 }
 
 // groupAt resolves the group behind a row.
 func (s *duplicateState) groupAt(row duplicateRow) analyzer.DuplicateGroup {
+	if row.dirGroup >= 0 {
+		return analyzer.DuplicateGroup{}
+	}
 	if row.fuzzy {
 		return s.result.FuzzyGroups[row.group]
 	}
@@ -132,6 +144,9 @@ func NewDuplicates(options DuplicateOptions) Screen {
 	if options.MinSize < 0 {
 		options.MinSize = 0
 	}
+	if options.Scope == "" {
+		options.Scope = analyzer.DuplicateScopeFiles
+	}
 	return DuplicateFinder{state: &duplicateState{
 		options:  options,
 		events:   make(chan tea.Msg, 32),
@@ -159,6 +174,9 @@ func (d DuplicateFinder) Bindings() []HelpBinding {
 		{Keys: HelpKeys(keys, "duplicates", "rename", "move", "undo"), Description: "batch rename / move / undo last batch"},
 		{Keys: HelpKeys(keys, "duplicates", "delete"), Description: "delete selected"},
 		{Keys: HelpKeys(keys, "duplicates", "rules"), Description: "edit duplicate rules"},
+		{Keys: HelpKeys(keys, "duplicates", "scope"), Description: "files / directories / both"},
+		{Keys: HelpKeys(keys, "duplicates", "select_one_copy"), Description: "select one copy per group"},
+		{Keys: HelpKeys(keys, "duplicates", "select_all_but_newest"), Description: "select all but newest"},
 	}
 }
 
@@ -369,6 +387,29 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	case "R", "rules":
 		state.rules = newRuleEditor(state.options)
 		return d, nil
+	case "T", "scope":
+		if state.running {
+			state.status = "Wait for the scan to finish or press c to cancel it."
+			return d, nil
+		}
+		state.options.Scope = nextScope(state.options.Scope)
+		state.result = analyzer.DuplicateResult{}
+		state.rows = nil
+		state.cursor = 0
+		state.offset = 0
+		state.selected = make(map[string]struct{})
+		state.status = fmt.Sprintf("Duplicate scope set to %s. Press enter or s to scan.", state.options.Scope)
+		return d, nil
+	case "D":
+		count, bytes := state.selectOneCopy()
+		state.status = fmt.Sprintf("Selected %d directory cop%s (%s) to delete; one copy of every group stays.",
+			count, plural(count, "y", "ies"), humanBytes(bytes))
+		return d, nil
+	case "N":
+		count, bytes := state.selectAllButNewest()
+		state.status = fmt.Sprintf("Selected %d directory cop%s (%s); the newest copy of every group stays.",
+			count, plural(count, "y", "ies"), humanBytes(bytes))
+		return d, nil
 	}
 	return d, nil
 }
@@ -415,7 +456,9 @@ func (d DuplicateFinder) openDeleteDialog() (Screen, tea.Cmd) {
 		state.status = "Select files with space before deleting."
 		return d, nil
 	}
-	state.dialog = newDeleteDialog(targets)
+	dialog := newDeleteDialog(targets)
+	dialog.warnings = state.directoryWarnings(targets)
+	state.dialog = dialog
 	return d, nil
 }
 
@@ -639,7 +682,7 @@ func (s *duplicateState) filterBelowMinSize(minSize int64) (int, int, int64) {
 	if s.result.Bytes < 0 {
 		s.result.Bytes = 0
 	}
-	s.progress.Groups = len(s.result.Groups) + len(s.result.FuzzyGroups)
+	s.progress.Groups = len(s.result.Groups) + len(s.result.FuzzyGroups) + len(s.result.DirectoryGroups)
 	s.rows = flattenGroups(s.result)
 	s.offset = 0
 	s.normalizeCursor()
@@ -763,6 +806,7 @@ func (d DuplicateFinder) startScan() tea.Cmd {
 			Root:                      options.Root,
 			Rules:                     options.Rules,
 			Strategy:                  options.Strategy,
+			Scope:                     options.Scope,
 			SampleSize:                options.SampleSize,
 			MinSize:                   options.MinSize,
 			FuzzyThreshold:            options.FuzzyThreshold,
@@ -810,7 +854,7 @@ func (s *duplicateState) apply(event duplicateEvent) {
 		Scanned:    s.result.Candidates,
 		Candidates: s.result.Candidates,
 		Processed:  s.result.Candidates,
-		Groups:     len(s.result.Groups) + len(s.result.FuzzyGroups),
+		Groups:     len(s.result.Groups) + len(s.result.FuzzyGroups) + len(s.result.DirectoryGroups),
 		Bytes:      s.result.Bytes,
 		Errors:     len(s.result.Errors),
 	}
@@ -824,7 +868,7 @@ func (s *duplicateState) focusedPath() (string, bool) {
 		return "", false
 	}
 	row := s.rows[s.cursor]
-	if row.file < 0 || row.section != "" {
+	if row.file < 0 || row.section != "" || row.dirGroup >= 0 {
 		return "", false
 	}
 	return s.groupAt(row).Files[row.file].Path, true
@@ -835,7 +879,7 @@ func (s *duplicateState) focusedPaths() []string {
 		return nil
 	}
 	row := s.rows[s.cursor]
-	if row.section != "" {
+	if row.section != "" || row.dirGroup >= 0 {
 		return nil
 	}
 	group := s.groupAt(row)
@@ -930,6 +974,19 @@ func (s *duplicateState) deleteTargets() []deleteTarget {
 			}
 		}
 	}
+	for _, group := range s.result.DirectoryGroups {
+		for _, copyEntry := range group.Copies {
+			if _, ok := s.selected[copyEntry.Path]; !ok {
+				continue
+			}
+			targets = append(targets, deleteTarget{
+				Path:      copyEntry.Path,
+				IsDir:     true,
+				Size:      copyEntry.Size,
+				SizeKnown: true,
+			})
+		}
+	}
 	sort.Slice(targets, func(i, j int) bool { return targets[i].Path < targets[j].Path })
 	return targets
 }
@@ -938,11 +995,22 @@ func (s *duplicateState) finishDelete(event deleteDoneEvent) {
 	s.deleting = false
 
 	removed := make(map[string]struct{}, len(event.result.Succeeded))
+	dirPaths := make(map[string]struct{}, len(s.result.DirectoryGroups))
+	for _, group := range s.result.DirectoryGroups {
+		for _, copyEntry := range group.Copies {
+			dirPaths[copyEntry.Path] = struct{}{}
+		}
+	}
 	var removedBytes int64
+	var removedFiles int
 	sizeUnknown := event.sizeUnknown
 	for _, path := range event.result.Succeeded {
 		removed[path] = struct{}{}
 		delete(s.selected, path)
+		if _, isDir := dirPaths[path]; isDir {
+			continue
+		}
+		removedFiles++
 		if size, ok := event.sizes[path]; ok {
 			removedBytes += size
 		} else {
@@ -951,7 +1019,8 @@ func (s *duplicateState) finishDelete(event deleteDoneEvent) {
 	}
 
 	s.result = removeDeletedFiles(s.result, removed)
-	s.result.Candidates -= int64(len(removed))
+	s.result.DirectoryGroups = removeDeletedDirectories(s.result.DirectoryGroups, removed)
+	s.result.Candidates -= int64(removedFiles)
 	if s.result.Candidates < 0 {
 		s.result.Candidates = 0
 	}
@@ -959,7 +1028,7 @@ func (s *duplicateState) finishDelete(event deleteDoneEvent) {
 	if s.result.Bytes < 0 {
 		s.result.Bytes = 0
 	}
-	s.progress.Groups = len(s.result.Groups) + len(s.result.FuzzyGroups)
+	s.progress.Groups = len(s.result.Groups) + len(s.result.FuzzyGroups) + len(s.result.DirectoryGroups)
 	s.rows = flattenGroups(s.result)
 	s.offset = 0
 	s.normalizeCursor()
@@ -1075,6 +1144,10 @@ func (s *duplicateState) toggleSelection() {
 	if row.section != "" {
 		return
 	}
+	if row.dirGroup >= 0 {
+		s.toggleDirectorySelection(row)
+		return
+	}
 	group := s.groupAt(row)
 
 	if row.file >= 0 {
@@ -1106,22 +1179,47 @@ func (s *duplicateState) toggleSelection() {
 func flattenGroups(result analyzer.DuplicateResult) []duplicateRow {
 	rows := make([]duplicateRow, 0)
 	for groupIndex := range result.Groups {
-		rows = append(rows, duplicateRow{group: groupIndex, file: -1})
+		rows = append(rows, duplicateRow{group: groupIndex, file: -1, dirGroup: -1})
 		for fileIndex := range result.Groups[groupIndex].Files {
-			rows = append(rows, duplicateRow{group: groupIndex, file: fileIndex})
+			rows = append(rows, duplicateRow{group: groupIndex, file: fileIndex, dirGroup: -1})
 		}
 	}
 	if len(result.FuzzyGroups) > 0 {
 		fuzzy := len(result.FuzzyGroups)
 		rows = append(rows, duplicateRow{
-			group:   -1,
-			file:    -1,
-			section: fmt.Sprintf("Similar titles (%d %s, not selected automatically)", fuzzy, plural(fuzzy, "group", "groups")),
+			group:    -1,
+			file:     -1,
+			dirGroup: -1,
+			section:  fmt.Sprintf("Similar titles (%d %s, not selected automatically)", fuzzy, plural(fuzzy, "group", "groups")),
 		})
 		for groupIndex := range result.FuzzyGroups {
-			rows = append(rows, duplicateRow{group: groupIndex, file: -1, fuzzy: true})
+			rows = append(rows, duplicateRow{group: groupIndex, file: -1, fuzzy: true, dirGroup: -1})
 			for fileIndex := range result.FuzzyGroups[groupIndex].Files {
-				rows = append(rows, duplicateRow{group: groupIndex, file: fileIndex, fuzzy: true})
+				rows = append(rows, duplicateRow{group: groupIndex, file: fileIndex, fuzzy: true, dirGroup: -1})
+			}
+		}
+	}
+	if len(result.DirectoryGroups) > 0 {
+		groups := len(result.DirectoryGroups)
+		rows = append(rows, duplicateRow{
+			group:    -1,
+			file:     -1,
+			dirGroup: -1,
+			section:  fmt.Sprintf("Duplicate directories (%d %s, counted separately from file waste)", groups, plural(groups, "group", "groups")),
+		})
+		for groupIndex, group := range result.DirectoryGroups {
+			rows = append(rows, duplicateRow{group: -1, file: -1, dirGroup: groupIndex, dirCopy: -1, dirEntry: -1})
+			for copyIndex := range group.Copies {
+				rows = append(rows, duplicateRow{
+					group: -1, file: -1,
+					dirGroup: groupIndex, dirCopy: copyIndex, dirEntry: -1,
+				})
+			}
+			for entryIndex := range group.Nested {
+				rows = append(rows, duplicateRow{
+					group: -1, file: -1,
+					dirGroup: groupIndex, dirCopy: 0, dirEntry: entryIndex,
+				})
 			}
 		}
 	}
@@ -1141,7 +1239,7 @@ func (d DuplicateFinder) View(styles theme.Styles, width, height int) string {
 
 	lines := []string{
 		styles.Title.Render("Duplicate finder"),
-		styles.Muted.Render(truncatePlain(fmt.Sprintf("Path: %s  Rules: %s  Min: %s", state.options.Root, state.ruleLabel(), humanBytes(state.options.MinSize)), width)),
+		styles.Muted.Render(truncatePlain(fmt.Sprintf("Path: %s  Scope: %s  Rules: %s  Min: %s", state.options.Root, state.options.Scope, state.ruleLabel(), humanBytes(state.options.MinSize)), width)),
 	}
 	statusStyle := styles.Body
 	if state.err != nil {
@@ -1213,7 +1311,7 @@ func (d DuplicateFinder) emptyLines(styles theme.Styles, width int) []string {
 	}
 	return []string{
 		styles.Body.Render("Press enter or s to scan for duplicates."),
-		styles.Muted.Render(truncatePlain(fmt.Sprintf("Symlinks and hard-link aliases are skipped. Files below %s are ignored; press m to change that.", humanBytes(d.state.options.MinSize)), width)),
+		styles.Muted.Render(truncatePlain(fmt.Sprintf("Scope: %s. Symlinks and hard-link aliases are skipped. Files below %s are ignored; press m to change that, T to switch scope.", d.state.options.Scope, humanBytes(d.state.options.MinSize)), width)),
 	}
 }
 
@@ -1236,6 +1334,9 @@ func (d DuplicateFinder) renderRows(styles theme.Styles, width, listHeight int) 
 func (s *duplicateState) renderRow(styles theme.Styles, width int, row duplicateRow, cursor bool) string {
 	if row.section != "" {
 		return "  " + styles.Title.Render(truncatePlain(row.section, maxInt(4, width-2)))
+	}
+	if row.dirGroup >= 0 {
+		return s.renderDirectoryRow(styles, width, row, cursor)
 	}
 	group := s.groupAt(row)
 
@@ -1424,7 +1525,7 @@ func (s *duplicateState) footerText() string {
 		return "Deletion in progress..."
 	}
 	selected, bytes := s.selectionTotals()
-	hints := "enter/s scan  j/k move  space select  y copy  J/K group  o reveal  d delete  R rules"
+	hints := "enter/s scan  j/k move  space select  y copy  o reveal  d delete  T scope  R rules  D/N dir copies"
 	if len(s.rows) > 0 {
 		hints += fmt.Sprintf("  selected: %d (%s)", selected, humanBytes(bytes))
 	}
@@ -1444,6 +1545,14 @@ func (s *duplicateState) selectionTotals() (int, int64) {
 			}
 		}
 	}
+	for _, group := range s.result.DirectoryGroups {
+		for _, copyEntry := range group.Copies {
+			if _, ok := s.selected[copyEntry.Path]; ok {
+				count++
+				bytes += copyEntry.Size
+			}
+		}
+	}
 	return count, bytes
 }
 
@@ -1454,7 +1563,7 @@ func formatDuplicateResult(result analyzer.DuplicateResult, err error) string {
 		}
 		return "Scan failed: " + err.Error()
 	}
-	if len(result.Groups) == 0 && len(result.FuzzyGroups) == 0 {
+	if len(result.Groups) == 0 && len(result.FuzzyGroups) == 0 && len(result.DirectoryGroups) == 0 {
 		return fmt.Sprintf("No duplicates found in %d files (%s scanned).", result.Candidates, humanBytes(result.Bytes))
 	}
 	groupWord := "groups"
@@ -1466,6 +1575,11 @@ func formatDuplicateResult(result analyzer.DuplicateResult, err error) string {
 	if len(result.FuzzyGroups) > 0 {
 		status += fmt.Sprintf(" %d similar-title %s are listed separately and are not selected automatically.",
 			len(result.FuzzyGroups), plural(len(result.FuzzyGroups), "group", "groups"))
+	}
+	if len(result.DirectoryGroups) > 0 {
+		dirs := len(result.DirectoryGroups)
+		status += fmt.Sprintf(" %d duplicate %s hold %s of directory waste; D selects one copy per group unless you keep a copy with space.",
+			dirs, plural(dirs, "directory group", "directory groups"), humanBytes(result.DirectoryWasted()))
 	}
 	if len(result.Errors) > 0 {
 		status += fmt.Sprintf(" %d errors were skipped.", len(result.Errors))
