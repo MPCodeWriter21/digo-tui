@@ -1,6 +1,6 @@
 # Add copy, cut and paste of files to Explorer
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 90
 - TAGS: explorer, ui, v1
 

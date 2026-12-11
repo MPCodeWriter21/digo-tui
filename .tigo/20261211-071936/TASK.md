@@ -1,6 +1,6 @@
 # Add range selection and navigation history to Explorer
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 85
 - TAGS: explorer, ui, v1
 

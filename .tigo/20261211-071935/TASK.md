@@ -1,6 +1,6 @@
 # Add Explorer file creation, single rename and external editor
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 90
 - TAGS: explorer, ui, v1
 
