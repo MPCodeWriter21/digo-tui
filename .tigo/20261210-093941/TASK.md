@@ -1,6 +1,6 @@
 # Implement deep file info panel
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 50
 - TAGS: v1, ui, info
 
