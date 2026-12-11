@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -25,6 +26,9 @@ const (
 	promptSearchName
 	promptSearchContent
 	promptJump
+	promptRename
+	promptNewFolder
+	promptNewFile
 )
 
 // searchState holds the filter, the prompts, and the recursive search results
@@ -139,6 +143,8 @@ func (e FileExplorer) commitPrompt() (Screen, tea.Cmd) {
 			mode = search.ByContent
 		}
 		return e.startSearch(mode)
+	case promptRename, promptNewFolder, promptNewFile:
+		return e.commitCreateOrRename(value)
 	case promptJump:
 		if value == "" {
 			prompt.notice = "Type a path."
@@ -156,6 +162,101 @@ func (e FileExplorer) commitPrompt() (Screen, tea.Cmd) {
 		return e, state.navigate(filepath.Dir(path), path)
 	}
 	return e, nil
+}
+
+// commitCreateOrRename validates and applies the rename, new-folder, and
+// new-file prompts. A failure keeps the prompt open with a notice.
+func (e FileExplorer) commitCreateOrRename(value string) (Screen, tea.Cmd) {
+	state := e.state
+	prompt := &state.search
+	if value == "" {
+		prompt.notice = "Type a name."
+		return e, nil
+	}
+	if strings.TrimSpace(value) != value || strings.ContainsAny(value, `/\`) {
+		prompt.notice = "A name cannot contain path separators or edge spaces."
+		return e, nil
+	}
+	if runtime.GOOS == "windows" && strings.ContainsAny(value, `<>:"|?*`) {
+		prompt.notice = `A name cannot contain <>:"|?* on Windows.`
+		return e, nil
+	}
+	if value == "." || value == ".." {
+		prompt.notice = "Choose a different name."
+		return e, nil
+	}
+	target := filepath.Join(state.cwd, value)
+	kind := prompt.prompt
+	if kind == promptRename {
+		entry, ok := state.current()
+		if !ok {
+			prompt.prompt = promptNone
+			state.status = "Nothing to rename."
+			return e, nil
+		}
+		if samePath(entry.Path, target) {
+			prompt.notice = "The name did not change."
+			return e, nil
+		}
+		if _, err := os.Lstat(target); err == nil {
+			prompt.notice = value + " already exists."
+			return e, nil
+		}
+		if err := os.Rename(entry.Path, target); err != nil {
+			prompt.notice = "Cannot rename: " + err.Error()
+			return e, nil
+		}
+		prompt.prompt = promptNone
+		prompt.input = ""
+		command := state.refresh()
+		state.focusEntry(target)
+		state.status = "Renamed " + entry.Name + " to " + value + "."
+		return e, command
+	}
+	if _, err := os.Lstat(target); err == nil {
+		prompt.notice = value + " already exists."
+		return e, nil
+	}
+	if kind == promptNewFolder {
+		if err := os.Mkdir(target, 0o755); err != nil {
+			prompt.notice = "Cannot create the folder: " + err.Error()
+			return e, nil
+		}
+		prompt.prompt = promptNone
+		prompt.input = ""
+		command := state.refresh()
+		state.focusEntry(target)
+		state.status = "Created folder " + value + "."
+		return e, command
+	}
+	file, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if err != nil {
+		prompt.notice = "Cannot create the file: " + err.Error()
+		return e, nil
+	}
+	if err := file.Close(); err != nil {
+		prompt.notice = "Cannot create the file: " + err.Error()
+		return e, nil
+	}
+	prompt.prompt = promptNone
+	prompt.input = ""
+	command := state.refresh()
+	state.focusEntry(target)
+	state.status = "Created file " + value + "."
+	return e, command
+}
+
+// startSingleRename opens the rename prompt with the focused name.
+func (e FileExplorer) startSingleRename() (Screen, tea.Cmd) {
+	state := e.state
+	entry, ok := state.current()
+	if !ok {
+		state.status = "Nothing to rename."
+		return e, nil
+	}
+	screen, command := e.startPrompt(promptRename)
+	state.search.input = entry.Name
+	return screen, command
 }
 
 // startSearch runs a recursive name or content search below the current
@@ -421,6 +522,18 @@ func (e FileExplorer) renderPrompt(styles theme.Styles, width int) string {
 		title = "Jump to path"
 		description = "Type or paste a full or relative path."
 		hint = "enter open  esc cancel"
+	case promptRename:
+		title = "Rename entry"
+		description = "Type the new name for the focused entry."
+		hint = "enter rename  esc cancel"
+	case promptNewFolder:
+		title = "New folder"
+		description = "The folder is created in " + state.cwd + "."
+		hint = "enter create  esc cancel"
+	case promptNewFile:
+		title = "New file"
+		description = "An empty file is created in " + state.cwd + "."
+		hint = "enter create  esc cancel"
 	}
 
 	available := width - 8

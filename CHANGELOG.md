@@ -31,6 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   conflicts and invalid names; abort, skip, and auto-suffix policies never
   overwrite silently. `u` undoes the last successful or partial run for the
   rest of the session.
+- Explorer file operations: rename the focused entry, create folders and empty
+  files, copy, cut, and paste whole files and directory trees. Paste reports
+  collisions and supports abort, skip, auto-suffix, and explicitly confirmed
+  overwrite; overwrite stages the new entry first so a failure keeps the old
+  one. Cut copies, verifies, and then deletes when a rename crosses devices.
+  A range selection, selection inversion, directory history, home jump, and
+  `$VISUAL`/`$EDITOR` integration accompany the operations. External editors
+  suspend the TUI so full-screen editors run normally.
 - Batch move with ordered glob or regex rules and destination templates.
   The first matching rule wins; the preview groups changes by rule and lists
   unmatched entries. Rules can be added, removed, and reordered in the popup.

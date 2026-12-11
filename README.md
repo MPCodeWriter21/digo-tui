@@ -49,6 +49,9 @@ and even function as a file explorer.
 - **Batch rename and move** — regex or literal rename transforms, prefix and
   suffix rules, sequential numbering, ordered move rules with destination
   templates, previews, collision policies, and session undo.
+- **File operations** — create folders and files, rename in place, copy, cut,
+  and paste with collision policies, range selection, directory history, and
+  editing in `$VISUAL` or `$EDITOR`.
 - **Settings screen** — edit theme, start screen, scan depth and workers,
   duplicate and media options, temp patterns, filters, and trash behaviour.
   Saves validate first and write to the loaded TOML file.

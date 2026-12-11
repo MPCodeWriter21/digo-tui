@@ -22,13 +22,21 @@ shortcuts. Press `?` or `esc` to close it.
 | `j` / `k` | Move down / up |
 | `g` / `G` | First / last entry |
 | `space` | Select the focused entry |
+| `shift+up` / `shift+down` | Extend the selection by one row |
+| `shift+home` / `shift+end` | Extend the selection to the first / last row |
+| `A` / `I` / `esc` | Select all / invert / clear the selection |
 | `y` | Copy the focused path |
 | `Y` | Copy the selected paths, one per line; falls back to the focused path |
-| `A` / `esc` | Select all / clear the selection |
+| `C` / `X` / `P` | Copy / cut / paste files |
+| `R` / `f2` | Rename the focused entry |
+| `N` / `F` | Create a folder / empty file |
+| `e` | Edit the focused file in `$VISUAL` or `$EDITOR` |
 | `o` | Reveal the focused entry in the file manager |
 | `/` | Filter the current listing by name |
 | `f` / `c` | Search names / names and contents recursively |
 | `J` | Jump to a full or relative path |
+| `[` / `]` | Previous / next directory in history |
+| `~` | Home directory |
 | `z` | Show or hide directory sizes |
 | `a` | Open the analysis menu |
 | `n` / `v` | Batch rename / move selected entries or the cursor entry |
@@ -109,6 +117,12 @@ entry switches to that tab and starts the scan immediately.
 | `s` | Validate and save to the loaded config file |
 | `r` | Load defaults without saving |
 | `esc` | Revert to the last saved configuration |
+
+## Create, rename, and paste prompts
+
+`R`, `N`, `F`, and `P` open centered popups. `enter` applies the typed name or
+the paste plan and `esc` cancels. The paste popup cycles the collision policy
+with `p`; `overwrite` needs a second `enter` or `m`.
 
 ## Delete confirmation
 

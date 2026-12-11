@@ -3,6 +3,7 @@ package screens
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -54,8 +55,16 @@ type explorerState struct {
 
 	rename     *renameDialog
 	moveBox    *moveDialog
+	pasteBox   *pasteDialog
 	lastRename *batch.Result
 	lastMove   *batch.MoveResult
+
+	clipboard clipboardState
+	pasting   bool
+
+	anchor     int
+	history    []string
+	historyPos int
 
 	showSizes  bool
 	sizeRun    int
@@ -140,10 +149,13 @@ func NewExplorer(options ExplorerOptions) Screen {
 		showHidden: options.ShowHidden,
 		dirSizes:   make(map[string]dirSize),
 		sizeActive: make(map[string]struct{}),
+		historyPos: -1,
 	}
 	if err := state.load(options.Root); err != nil {
 		state.err = err
 		state.status = "Cannot read " + options.Root + ": " + err.Error()
+	} else {
+		state.pushHistory(options.Root)
 	}
 	return FileExplorer{state: state}
 }
@@ -169,6 +181,12 @@ func (e FileExplorer) Bindings() []HelpBinding {
 		{Keys: "o", Description: "reveal"},
 		{Keys: "a", Description: "analyze"},
 		{Keys: "n / v / u", Description: "batch rename / move / undo last batch"},
+		{Keys: "R / N / F", Description: "rename / new folder / new file"},
+		{Keys: "C / X / P", Description: "copy / cut / paste files"},
+		{Keys: "e", Description: "edit in $EDITOR"},
+		{Keys: "shift+up/down", Description: "select a range"},
+		{Keys: "I", Description: "invert selection"},
+		{Keys: "[ / ] / ~", Description: "back / forward / home"},
 		{Keys: "d / delete", Description: "delete selected"},
 		{Keys: ". / H", Description: "toggle hidden"},
 		{Keys: "s / S", Description: "sort / reverse"},
@@ -181,7 +199,7 @@ func (e FileExplorer) CapturesTextInput() bool {
 	if e.state == nil {
 		return false
 	}
-	return e.state.dialog != nil || e.state.rename != nil || e.state.moveBox != nil || e.state.search.prompt != promptNone
+	return e.state.dialog != nil || e.state.rename != nil || e.state.moveBox != nil || e.state.pasteBox != nil || e.state.search.prompt != promptNone
 }
 
 // Update implements Screen.
@@ -195,6 +213,19 @@ func (e FileExplorer) Update(msg tea.Msg) (Screen, tea.Cmd) {
 	if event, ok := msg.(copyDoneEvent); ok {
 		if event.owner == Explorer {
 			e.state.applyCopy(event)
+		}
+		return e, nil
+	}
+	if event, ok := msg.(pasteDoneEvent); ok {
+		if event.owner == Explorer {
+			return e, e.state.finishPaste(event)
+		}
+		return e, nil
+	}
+	if event, ok := msg.(editorDoneEvent); ok {
+		if event.owner == Explorer {
+			e.state.status = editorStatus(event)
+			return e, nil
 		}
 		return e, nil
 	}
@@ -266,6 +297,20 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		}
 		return e, nil
 	}
+	if state.pasteBox != nil {
+		switch state.pasteBox.handleKey(key) {
+		case pasteActionCancel:
+			state.pasteBox = nil
+			state.status = "Paste cancelled."
+		case pasteActionApplied:
+			return e.startPaste()
+		}
+		return e, nil
+	}
+	if state.pasting {
+		state.status = "Paste is in progress..."
+		return e, nil
+	}
 	if state.search.prompt != promptNone {
 		return e.handlePromptKey(key)
 	}
@@ -279,14 +324,26 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	switch key.String() {
 	case "up", "k":
 		state.move(-1)
+		state.anchor = state.cursor
 	case "down", "j":
 		state.move(1)
+		state.anchor = state.cursor
+	case "shift+up":
+		state.extendSelection(-1)
+	case "shift+down":
+		state.extendSelection(1)
+	case "shift+home":
+		state.selectTo(0)
+	case "shift+end":
+		state.selectTo(len(state.entries) - 1)
 	case "home", "g":
 		state.cursor = 0
+		state.anchor = state.cursor
 	case "end", "G":
 		if len(state.entries) > 0 {
 			state.cursor = len(state.entries) - 1
 		}
+		state.anchor = state.cursor
 	case "enter":
 		return e.activate()
 	case "right", "l":
@@ -302,8 +359,11 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		state.status = "Already at the filesystem root."
 	case " ":
 		state.toggleSelection()
+		state.anchor = state.cursor
 	case "A":
 		state.selectAll()
+	case "I":
+		state.invertSelection()
 	case "esc":
 		if state.filter != "" {
 			state.filter = ""
@@ -346,6 +406,29 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return e.openMoveDialog()
 	case "u":
 		return e.undoRename()
+	case "R", "f2":
+		return e.startSingleRename()
+	case "N":
+		return e.startPrompt(promptNewFolder)
+	case "F":
+		return e.startPrompt(promptNewFile)
+	case "e":
+		return e.openEditor()
+	case "C":
+		return e.storeClipboard(false)
+	case "X":
+		return e.storeClipboard(true)
+	case "P":
+		return e.openPasteDialog()
+	case "[":
+		return e.navigateHistory(-1)
+	case "]":
+		return e.navigateHistory(1)
+	case "~":
+		if home, err := os.UserHomeDir(); err == nil {
+			return e, state.navigate(home, "")
+		}
+		state.status = "Cannot find the home directory."
 	case ".", "H":
 		return e, state.toggleHidden()
 	case "s":
@@ -605,6 +688,10 @@ func (s *explorerState) load(dir string) error {
 }
 
 func (s *explorerState) navigate(dir, focus string) tea.Cmd {
+	return s.openDirectory(dir, focus, true)
+}
+
+func (s *explorerState) openDirectory(dir, focus string, record bool) tea.Cmd {
 	changed := !samePath(dir, s.cwd)
 	if changed {
 		s.cancelSizes()
@@ -613,6 +700,9 @@ func (s *explorerState) navigate(dir, focus string) tea.Cmd {
 		s.err = err
 		s.status = "Cannot open " + dir + ": " + err.Error()
 		return nil
+	}
+	if record {
+		s.pushHistory(dir)
 	}
 	if focus != "" {
 		s.focusEntry(focus)
@@ -1128,6 +1218,8 @@ func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 		view = overlay.Center(view, state.rename.view(styles, width, height), width, height)
 	} else if state.moveBox != nil {
 		view = overlay.Center(view, state.moveBox.view(styles, width, height), width, height)
+	} else if state.pasteBox != nil {
+		view = overlay.Center(view, state.pasteBox.view(styles, width, height), width, height)
 	} else if state.search.prompt != promptNone {
 		view = overlay.Center(view, e.renderPrompt(styles, width), width, height)
 	} else if state.analysisMenu {
@@ -1349,7 +1441,7 @@ func (s *explorerState) footerText() string {
 	if s.search.active {
 		return fmt.Sprintf("j/k move  enter open  esc close  %d results", len(s.search.results))
 	}
-	hints := "j/k move  enter open  / filter  f find  c content  J jump  space select  a analyze  y copy  o reveal  z sizes  d delete"
+	hints := "j/k move  enter open  space select  y path  C/X/P files  R rename  N folder  F file  e edit  d delete  ? help"
 	if len(s.selected) > 0 {
 		hints += fmt.Sprintf("  selected: %d", len(s.selected))
 	}

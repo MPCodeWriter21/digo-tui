@@ -39,13 +39,21 @@ roles and marker rules are documented in [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
 | `l` / `right` | Enter the selected directory |
 | `h` / `left` / `backspace` | Go to the parent directory; the cursor lands on the directory you left |
 | `space` | Toggle selection |
+| `shift+up` / `shift+down` | Extend the selection by one row |
+| `shift+home` / `shift+end` | Extend the selection to the first / last row |
+| `A` / `I` / `esc` | Select all / invert the visible selection / clear the selection |
 | `y` / `Y` | Copy the focused path / selected paths |
-| `A` / `esc` | Select all / clear the selection |
+| `C` / `X` / `P` | Copy / cut / paste files |
+| `R` / `f2` | Rename the focused entry |
+| `N` / `F` | Create a folder / empty file |
+| `e` | Edit the focused file in `$VISUAL` or `$EDITOR` |
 | `o` | Reveal the focused entry in the file manager |
 | `/` | Filter the current listing by name |
 | `f` | Search names recursively below the current directory |
 | `c` | Search names and file contents recursively |
 | `J` | Jump to a full or relative path |
+| `[` / `]` | Go back / forward in the directory history |
+| `~` | Jump to the home directory |
 | `z` | Show or hide directory sizes |
 | `a` | Open the analysis menu |
 | `n` / `v` | Batch rename / move selected entries, or the cursor entry |
@@ -55,6 +63,47 @@ roles and marker rules are documented in [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
 | `s` | Cycle sort: name, size, modified |
 | `S` | Toggle ascending and descending |
 | `r` | Reload the current directory |
+
+## Creating, renaming, and editing
+
+`R` opens a rename prompt prefilled with the focused name. `N` creates a folder
+and `F` creates an empty file in the current directory. Names cannot contain
+path separators, edge spaces, or the Windows-reserved characters; an existing
+target is refused rather than overwritten. After the operation the listing
+reloads and focuses the new entry.
+
+`e` opens the focused file in `$VISUAL`, then `$EDITOR`, and falls back to
+`notepad` on Windows or `vi` elsewhere. The editor takes over the terminal
+through Bubble Tea's process suspension, so full-screen editors such as `nvim`
+run normally and the TUI redraws when they exit.
+
+## Copying, cutting, and pasting
+
+`C` copies the marked entries, or the focused entry when nothing is marked,
+into an in-app clipboard. `X` cuts the same targets. `P` pastes into the
+current directory and opens a preview that lists every source and final
+destination.
+
+Paste collisions use the same `abort`, `skip`, `auto-suffix`, and `overwrite`
+policies as batch moves. `overwrite` requires a second confirmation. The new
+entry is staged beside the destination first, so a failed copy leaves the old
+entry intact. Pasting a folder into itself is refused, and two sources that
+resolve to one destination are always conflicts.
+
+Copy handles files, directories, and symlinks and preserves permission bits and
+modification times. Cut renames when possible and otherwise copies, verifies
+the copied tree, and only then removes the source. A cut clears the clipboard
+after a full success; a copy keeps it for repeated pastes.
+
+## Selection and history
+
+`shift+up` and `shift+down` extend a range from the anchor row, and
+`shift+home` and `shift+end` select to the edge of the listing. `I` inverts the
+selection of the visible entries.
+
+`[` and `]` walk the visited-directory history and focus the directory that
+was left. Navigating to a new directory truncates the forward history. `~`
+jumps to the user home directory.
 
 ## Filtering and searching
 
