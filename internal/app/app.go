@@ -11,6 +11,7 @@ import (
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
 	"github.com/MPCodeWriter21/digo-tui/internal/config"
+	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/platform"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/screens"
@@ -48,6 +49,10 @@ func Run(opts Options) error {
 	}
 	if err := cfg.Validate(); err != nil {
 		return fmt.Errorf("invalid config %s: %w", location.WritePath, err)
+	}
+	keys, err := keymap.Build(cfg.Keys)
+	if err != nil {
+		return fmt.Errorf("invalid keymap: %w", err)
 	}
 
 	notices := make([]string, 0, 2)
@@ -148,6 +153,7 @@ func Run(opts Options) error {
 			StartScreens: screenIDs(),
 		},
 		System: screens.SystemOptions{},
+		Keys:   keys,
 	})
 
 	program := tea.NewProgram(model, tea.WithAltScreen())

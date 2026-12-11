@@ -8,6 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/screens"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
@@ -52,6 +53,53 @@ func TestSystemTabShortcut(t *testing.T) {
 	model = updated.(Model)
 	if got := model.activeID(); got != screens.System {
 		t.Fatalf("key 6 active = %q", got)
+	}
+}
+
+func TestCustomGlobalQuit(t *testing.T) {
+	keys, err := keymap.Build(map[string]map[string][]string{
+		"global": {"quit": {"x"}},
+	})
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	model := New(Options{StartScreen: screens.Explorer, Keys: keys})
+	updated, cmd := model.Update(runeMessage('q'))
+	if cmd != nil {
+		t.Fatalf("unbound q still returned a command: %v", cmd)
+	}
+	_, cmd = updated.(Model).Update(runeMessage('x'))
+	if cmd == nil {
+		t.Fatal("custom quit key returned no command")
+	}
+}
+
+func TestHelpReflectsCustomKeymap(t *testing.T) {
+	keys, err := keymap.Build(map[string]map[string][]string{
+		"global":   {"help": {"f1"}},
+		"explorer": {"analysis": {"w"}},
+	})
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	model := New(Options{
+		StartPath:   "/tmp/project",
+		Styles:      theme.NewStyles(theme.Default()),
+		StartScreen: screens.Explorer,
+		Keys:        keys,
+	})
+	updated, _ := model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	model = updated.(Model)
+	updated, _ = model.Update(keyMessage(tea.KeyF1))
+	model = updated.(Model)
+	if !model.showHelp {
+		t.Fatal("custom help key did not open the popup")
+	}
+	view := model.View()
+	for _, want := range []string{"Keyboard shortcuts", "analyze", "w", "f1"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("help missing %q:\n%s", want, view)
+		}
 	}
 }
 

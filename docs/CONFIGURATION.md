@@ -39,6 +39,7 @@ project-local file wins over the user file.
 | `temp.use_builtin_patterns` | bool | `true` | Include the built-in temp and backup patterns. |
 | `temp.patterns` | string list | `[]` | Extra glob patterns. Patterns without a slash match names; patterns with a slash match relative paths. |
 | `delete.use_trash` | bool | `true` | Send deletions to the OS trash instead of deleting permanently. |
+| `keys.<screen>.<action>` | string list | built-in | Replace one action's keys. Omitted actions keep their defaults. See [KEYBINDINGS.md](KEYBINDINGS.md) for screen and action names. |
 
 Each filter rule accepts these optional fields; an empty rule matches nothing:
 
@@ -87,6 +88,13 @@ patterns = ["*.cache", "**/scratch/*"]
 
 [delete]
 use_trash = true
+
+[keys.global]
+quit = ["ctrl+q"]
+
+[keys.explorer]
+move_down = ["x"]
+analysis = ["w"]
 ```
 
 ## Behaviour
@@ -108,6 +116,11 @@ use_trash = true
   the loaded file, `r` loads defaults without saving, and `esc` reverts to the
   last saved configuration. Validation errors stay on screen; they never exit
   the app. Theme and start-screen changes take effect on the next start.
+- `[keys]` entries replace the whole key list for one action; omitted actions
+  keep their defaults. Invalid names, duplicate keys, conflicts inside a
+  screen, and keys reserved by the global router stop startup with an error.
+  `ctrl+c` always quits. The Settings screen shows the keymap as read-only with
+  the config path, and `?` shows the effective bindings.
 - The Duplicates screen saves `duplicates.min_size` immediately when you press
   `m` and apply a value. The write targets the config file the app loaded
   (`WritePath`), creating it when it does not exist.

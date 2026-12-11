@@ -18,6 +18,7 @@ import (
 	"github.com/MPCodeWriter21/digo-tui/internal/batch"
 	"github.com/MPCodeWriter21/digo-tui/internal/filters"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
+	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/reveal"
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/overlay"
@@ -33,6 +34,7 @@ type DuplicateOptions struct {
 	MaxDepth   int
 	Workers    int
 	NerdFonts  bool
+	Keys       keymap.Map
 	// FuzzyThreshold is the minimum similarity for media-name-fuzzy matching.
 	FuzzyThreshold float64
 	// MediaTokens extends the built-in media release-tag dictionary.
@@ -136,19 +138,20 @@ func (d DuplicateFinder) Init() tea.Cmd { return nil }
 
 // Bindings implements HelpProvider.
 func (d DuplicateFinder) Bindings() []HelpBinding {
+	keys := d.state.options.Keys
 	return []HelpBinding{
-		{Keys: "enter / s", Description: "start scan"},
-		{Keys: "c", Description: "cancel scan"},
-		{Keys: "m", Description: "minimum size"},
-		{Keys: "j / k", Description: "move down / up"},
-		{Keys: "g / G", Description: "first / last"},
-		{Keys: "space", Description: "select item"},
-		{Keys: "y / Y", Description: "copy path(s)"},
-		{Keys: "A / esc", Description: "all / clear"},
-		{Keys: "J / K", Description: "next / prev"},
-		{Keys: "o / i", Description: "reveal / file info"},
-		{Keys: "n / v / u", Description: "batch rename / move / undo last batch"},
-		{Keys: "d / delete", Description: "delete selected"},
+		{Keys: HelpKeys(keys, "duplicates", "scan"), Description: "start scan"},
+		{Keys: HelpKeys(keys, "duplicates", "cancel"), Description: "cancel scan"},
+		{Keys: HelpKeys(keys, "duplicates", "min_size"), Description: "minimum size"},
+		{Keys: HelpKeys(keys, "duplicates", "move_down", "move_up"), Description: "move down / up"},
+		{Keys: HelpKeys(keys, "duplicates", "first", "last"), Description: "first / last"},
+		{Keys: HelpKeys(keys, "duplicates", "select"), Description: "select item"},
+		{Keys: HelpKeys(keys, "duplicates", "copy_path", "copy_selected"), Description: "copy path(s)"},
+		{Keys: HelpKeys(keys, "duplicates", "select_all", "clear"), Description: "all / clear"},
+		{Keys: HelpKeys(keys, "duplicates", "next_group", "previous_group"), Description: "next / prev"},
+		{Keys: HelpKeys(keys, "duplicates", "reveal", "info"), Description: "reveal / file info"},
+		{Keys: HelpKeys(keys, "duplicates", "rename", "move", "undo"), Description: "batch rename / move / undo last batch"},
+		{Keys: HelpKeys(keys, "duplicates", "delete"), Description: "delete selected"},
 	}
 }
 
@@ -282,7 +285,7 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return d, nil
 	}
 
-	switch key.String() {
+	switch state.options.Keys.Resolve("duplicates", key.String()) {
 	case "enter", "s":
 		if state.running {
 			state.status = "A scan is already running. Press c to cancel it."

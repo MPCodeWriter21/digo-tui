@@ -55,6 +55,9 @@ and even function as a file explorer.
 - **Settings screen** — edit theme, start screen, scan depth and workers,
   duplicate and media options, temp patterns, filters, and trash behaviour.
   Saves validate first and write to the loaded TOML file.
+- **Configurable keymap** — rebind the global router and every screen action
+  from `[keys]` TOML tables. Startup rejects invalid names and conflicts, and
+  the help popup shows the effective keys.
 - **File info panel** — metadata, MIME and format sniffing, archive and
   executable detection, image dimensions, audio tags, video details, and
   on-demand SHA-256, with asynchronous probes.
@@ -145,6 +148,7 @@ extensions = ["tmp"]
 - [x] Batch rename and move with pattern rules
 - [x] Deep file info panel
 - [x] Full hardware inventory screen
+- [x] User-configurable keymap per screen
 - [x] Trash-safe deletion on all platforms
 - [ ] v1.0.0 release binaries (GoReleaser)
 

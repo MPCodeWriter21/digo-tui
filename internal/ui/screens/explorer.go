@@ -17,6 +17,7 @@ import (
 	"github.com/MPCodeWriter21/digo-tui/internal/dirsize"
 	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
+	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/reveal"
 	"github.com/MPCodeWriter21/digo-tui/internal/special"
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
@@ -30,6 +31,7 @@ type ExplorerOptions struct {
 	Root           string
 	ShowHidden     bool
 	NerdFonts      bool
+	Keys           keymap.Map
 	SaveShowHidden func(bool) error
 }
 
@@ -168,31 +170,32 @@ func (e FileExplorer) Init() tea.Cmd { return e.state.watchCommand() }
 
 // Bindings implements HelpProvider.
 func (e FileExplorer) Bindings() []HelpBinding {
+	keys := e.state.options.Keys
 	return []HelpBinding{
-		{Keys: "enter / l", Description: "open entry"},
-		{Keys: "h / left", Description: "go to parent"},
-		{Keys: "j / k", Description: "move down / up"},
-		{Keys: "g / G", Description: "first / last"},
-		{Keys: "/", Description: "filter by name"},
-		{Keys: "f / c", Description: "find names / contents"},
-		{Keys: "J", Description: "jump to path"},
-		{Keys: "space", Description: "select entry"},
-		{Keys: "z", Description: "dir sizes"},
-		{Keys: "y / Y", Description: "copy path(s)"},
-		{Keys: "A / esc", Description: "all / clear"},
-		{Keys: "o", Description: "reveal"},
-		{Keys: "a", Description: "analyze"},
-		{Keys: "n / v / u", Description: "batch rename / move / undo last batch"},
-		{Keys: "R / N / F", Description: "rename / new folder / new file"},
-		{Keys: "C / X / P", Description: "copy / cut / paste files"},
-		{Keys: "e / i", Description: "edit in $EDITOR / file info"},
-		{Keys: "shift+up/down", Description: "select a range"},
-		{Keys: "I", Description: "invert selection"},
-		{Keys: "[ / ] / ~", Description: "back / forward / home"},
-		{Keys: "d / delete", Description: "delete selected"},
-		{Keys: ". / H", Description: "toggle hidden"},
-		{Keys: "s / S", Description: "sort / reverse"},
-		{Keys: "r", Description: "reload"},
+		{Keys: HelpKeys(keys, "explorer", "open", "enter_dir"), Description: "open entry"},
+		{Keys: HelpKeys(keys, "explorer", "parent"), Description: "go to parent"},
+		{Keys: HelpKeys(keys, "explorer", "move_down", "move_up"), Description: "move down / up"},
+		{Keys: HelpKeys(keys, "explorer", "first", "last"), Description: "first / last"},
+		{Keys: HelpKeys(keys, "explorer", "filter"), Description: "filter by name"},
+		{Keys: HelpKeys(keys, "explorer", "find_name", "find_content"), Description: "find names / contents"},
+		{Keys: HelpKeys(keys, "explorer", "jump"), Description: "jump to path"},
+		{Keys: HelpKeys(keys, "explorer", "select"), Description: "select entry"},
+		{Keys: HelpKeys(keys, "explorer", "sizes"), Description: "dir sizes"},
+		{Keys: HelpKeys(keys, "explorer", "copy_path", "copy_selected"), Description: "copy path(s)"},
+		{Keys: HelpKeys(keys, "explorer", "select_all", "clear"), Description: "all / clear"},
+		{Keys: HelpKeys(keys, "explorer", "reveal"), Description: "reveal"},
+		{Keys: HelpKeys(keys, "explorer", "analysis"), Description: "analyze"},
+		{Keys: HelpKeys(keys, "explorer", "rename", "move", "undo"), Description: "batch rename / move / undo last batch"},
+		{Keys: HelpKeys(keys, "explorer", "rename_file", "new_folder", "new_file"), Description: "rename / new folder / new file"},
+		{Keys: HelpKeys(keys, "explorer", "copy_files", "cut_files", "paste"), Description: "copy / cut / paste files"},
+		{Keys: HelpKeys(keys, "explorer", "edit", "info"), Description: "edit in $EDITOR / file info"},
+		{Keys: HelpKeys(keys, "explorer", "extend_up", "extend_down"), Description: "select a range"},
+		{Keys: HelpKeys(keys, "explorer", "invert"), Description: "invert selection"},
+		{Keys: HelpKeys(keys, "explorer", "history_back", "history_forward", "home"), Description: "back / forward / home"},
+		{Keys: HelpKeys(keys, "explorer", "delete"), Description: "delete selected"},
+		{Keys: HelpKeys(keys, "explorer", "hidden"), Description: "toggle hidden"},
+		{Keys: HelpKeys(keys, "explorer", "sort", "reverse"), Description: "sort / reverse"},
+		{Keys: HelpKeys(keys, "explorer", "refresh"), Description: "reload"},
 	}
 }
 
@@ -354,7 +357,7 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return e.handleAnalysisKey(key)
 	}
 
-	switch key.String() {
+	switch state.options.Keys.Resolve("explorer", key.String()) {
 	case "up", "k":
 		state.move(-1)
 		state.anchor = state.cursor

@@ -16,6 +16,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/filters"
+	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/platform"
 )
 
@@ -75,6 +76,9 @@ type Config struct {
 	Filters     FilterConfig    `toml:"filters"`
 	Temp        TempConfig      `toml:"temp"`
 	Delete      DeleteConfig    `toml:"delete"`
+	// Keys overrides the built-in keymap per screen and action. Omitted
+	// actions keep their defaults.
+	Keys map[string]map[string][]string `toml:"keys,omitempty"`
 }
 
 // UIConfig holds presentation settings.
@@ -206,6 +210,9 @@ func (c Config) Validate() error {
 		}
 	}
 	if _, err := c.Filters.Build(); err != nil {
+		problems = append(problems, err)
+	}
+	if _, err := keymap.Build(c.Keys); err != nil {
 		problems = append(problems, err)
 	}
 

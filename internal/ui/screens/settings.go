@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/config"
+	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
 
@@ -18,6 +19,7 @@ type SettingsOptions struct {
 	Save         func(config.Config) error
 	Themes       []string
 	StartScreens []string
+	Keys         keymap.Map
 }
 
 // SettingsSaved reports a configuration that was validated and written.
@@ -33,6 +35,7 @@ const (
 	settingInt
 	settingFloat
 	settingList
+	settingReadOnly
 )
 
 type settingField struct {
@@ -59,6 +62,7 @@ var settingFields = []settingField{
 	{Key: "temp.use_builtin_patterns", Label: "Builtin temp patterns", Kind: settingBool, Hint: "space toggles the built-in temp-file patterns"},
 	{Key: "temp.patterns", Label: "Temp patterns", Kind: settingList, Hint: "comma-separated extra glob patterns"},
 	{Key: "delete.use_trash", Label: "Use trash", Kind: settingBool, Hint: "space switches between trash and permanent deletion"},
+	{Key: "keymap", Label: "Keybindings", Kind: settingReadOnly, Hint: "read-only; edit the [keys] tables in the configuration file and restart"},
 }
 
 var duplicateStrategyChoices = []string{
@@ -72,6 +76,7 @@ type settingsState struct {
 	save     func(config.Config) error
 	themes   []string
 	screens  []string
+	keys     keymap.Map
 
 	cursor  int
 	offset  int
@@ -95,6 +100,7 @@ func NewSettings(options SettingsOptions) Screen {
 		save:     options.Save,
 		themes:   options.Themes,
 		screens:  options.StartScreens,
+		keys:     options.Keys,
 	}}
 }
 
@@ -103,14 +109,15 @@ func (s SettingsScreen) Init() tea.Cmd { return nil }
 
 // Bindings implements HelpProvider.
 func (s SettingsScreen) Bindings() []HelpBinding {
+	keys := s.state.keys
 	return []HelpBinding{
-		{Keys: "j / k", Description: "move down / up"},
-		{Keys: "enter", Description: "edit or cycle the value"},
-		{Keys: "space", Description: "toggle a boolean"},
-		{Keys: "left / right", Description: "cycle or adjust the value"},
-		{Keys: "s", Description: "validate and save"},
-		{Keys: "r", Description: "load defaults"},
-		{Keys: "esc", Description: "revert unsaved changes"},
+		{Keys: HelpKeys(keys, "settings", "move_down", "move_up"), Description: "move down / up"},
+		{Keys: HelpKeys(keys, "settings", "activate"), Description: "edit or cycle the value"},
+		{Keys: HelpKeys(keys, "settings", "toggle"), Description: "toggle a boolean"},
+		{Keys: HelpKeys(keys, "settings", "decrease", "increase"), Description: "cycle or adjust the value"},
+		{Keys: HelpKeys(keys, "settings", "save"), Description: "validate and save"},
+		{Keys: HelpKeys(keys, "settings", "defaults"), Description: "load defaults"},
+		{Keys: HelpKeys(keys, "settings", "revert"), Description: "revert unsaved changes"},
 	}
 }
 
@@ -132,7 +139,7 @@ func (s SettingsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 	if !ok {
 		return s, nil
 	}
-	switch key.String() {
+	switch state.keys.Resolve("settings", key.String()) {
 	case "up", "k":
 		state.move(-1)
 	case "down", "j":
@@ -147,13 +154,18 @@ func (s SettingsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 			state.toggle(field)
 		case settingChoice:
 			state.adjust(field, 1)
+		case settingReadOnly:
+			state.status = state.keyHint()
 		default:
 			state.startEdit(field)
 		}
 	case " ":
-		if field.Kind == settingBool {
+		switch field.Kind {
+		case settingBool:
 			state.toggle(field)
-		} else {
+		case settingReadOnly:
+			state.status = state.keyHint()
+		default:
 			state.status = field.Label + " is changed with enter or left/right."
 		}
 	case "left":
@@ -164,6 +176,9 @@ func (s SettingsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		return s, s.saveForm()
 	case "r":
 		state.form = config.Defaults()
+		// Keybindings are edited in the file, not in this form. Keep the
+		// loaded overrides so saving defaults does not erase them.
+		state.form.Keys = state.original.Keys
 		state.dropError()
 		state.status = "Defaults loaded. Press s to save them."
 	case "esc":
@@ -306,6 +321,10 @@ func (s *settingsState) adjust(field settingField, delta int) {
 	case "duplicates.fuzzy_threshold":
 		s.form.Duplicates.FuzzyThreshold = clampFloat(s.form.Duplicates.FuzzyThreshold+float64(delta)*0.05, 0, 1)
 	default:
+		if field.Kind == settingReadOnly {
+			s.status = s.keyHint()
+			return
+		}
 		s.status = field.Label + " is edited with enter."
 		return
 	}
@@ -485,8 +504,22 @@ func (s *settingsState) display(field settingField) string {
 		return listLabel(s.form.Temp.Patterns)
 	case "delete.use_trash":
 		return onOff(s.form.Delete.UseTrash)
+	case "keymap":
+		if s.keys.Overrides() == 0 {
+			return "built-in defaults"
+		}
+		return fmt.Sprintf("%d action(s) overridden", s.keys.Overrides())
 	}
 	return ""
+}
+
+// keyHint explains where the keymap is edited.
+func (s *settingsState) keyHint() string {
+	path := s.path
+	if strings.TrimSpace(path) == "" {
+		path = "the configuration file"
+	}
+	return "Read-only. Edit the [keys] tables in " + path + " and restart."
 }
 
 func listLabel(items []string) string {
@@ -549,7 +582,11 @@ func (s SettingsScreen) View(styles theme.Styles, width, height int) string {
 	}
 
 	if field, ok := state.focused(); ok {
-		lines = append(lines, "", styles.Muted.Render(truncatePlain(field.Hint, width)))
+		hint := field.Hint
+		if field.Key == "keymap" {
+			hint = state.keyHint()
+		}
+		lines = append(lines, "", styles.Muted.Render(truncatePlain(hint, width)))
 	}
 	lines = append(lines, styles.Muted.Render(truncatePlain(
 		"enter edit/cycle  space toggle  left/right adjust  s save  r defaults  esc revert", width)))

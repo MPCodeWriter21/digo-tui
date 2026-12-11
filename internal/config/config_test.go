@@ -119,6 +119,33 @@ func TestLoadRejectsUnknownKeys(t *testing.T) {
 	}
 }
 
+func TestLoadKeymapOverrides(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	writeTempFile(t, path, `
+[keys.explorer]
+move_down = ["x"]
+analysis = ["w"]
+
+[keys.global]
+quit = ["ctrl+q"]
+`)
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := map[string]map[string][]string{
+		"explorer": {"move_down": {"x"}, "analysis": {"w"}},
+		"global":   {"quit": {"ctrl+q"}},
+	}
+	if !reflect.DeepEqual(cfg.Keys, want) {
+		t.Fatalf("keys = %#v, want %#v", cfg.Keys, want)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+}
+
 func TestValidate(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -137,6 +164,15 @@ func TestValidate(t *testing.T) {
 		{name: "fuzzy threshold above one", mutate: func(c *Config) { c.Duplicates.FuzzyThreshold = 1.1 }, want: "fuzzy_threshold"},
 		{name: "invalid temp pattern", mutate: func(c *Config) { c.Temp.Patterns = []string{"["} }, want: "temp.patterns"},
 		{name: "empty temp pattern", mutate: func(c *Config) { c.Temp.Patterns = []string{" "} }, want: "temp.patterns"},
+		{name: "unknown keymap screen", mutate: func(c *Config) {
+			c.Keys = map[string]map[string][]string{"browser": {"move_down": {"x"}}}
+		}, want: "keys.browser"},
+		{name: "conflicting keymap", mutate: func(c *Config) {
+			c.Keys = map[string]map[string][]string{"explorer": {"move_down": {"k"}}}
+		}, want: "conflicts"},
+		{name: "invalid keymap key", mutate: func(c *Config) {
+			c.Keys = map[string]map[string][]string{"explorer": {"move_down": {"nope"}}}
+		}, want: "not a valid key name"},
 	}
 
 	for _, test := range tests {

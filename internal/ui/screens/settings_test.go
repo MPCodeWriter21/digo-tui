@@ -158,3 +158,16 @@ func TestSettingsEditTextStartsFromCurrentValue(t *testing.T) {
 		t.Fatalf("temp patterns = %v, want %v", screen.state.form.Temp.Patterns, want)
 	}
 }
+
+func TestSettingsShowsReadOnlyKeymap(t *testing.T) {
+	screen, _ := settingsScreen(t)
+	screen = pressKey(t, screen, runeKey('G'))
+	view := screen.View(testStyles(), 100, 30)
+	if !strings.Contains(view, "Keybindings") {
+		t.Fatalf("keymap field missing:\n%s", view)
+	}
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	if !strings.Contains(screen.state.status, "config.toml") {
+		t.Fatalf("key hint missing the config path: %q", screen.state.status)
+	}
+}

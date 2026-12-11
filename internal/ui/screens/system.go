@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/info"
+	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/system"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
@@ -18,6 +19,7 @@ type SystemOptions struct {
 	// Collect overrides the platform collector. Tests use it to inject a
 	// fixture; production leaves it nil.
 	Collect func(context.Context) system.Inventory
+	Keys    keymap.Map
 }
 
 type systemEvent struct {
@@ -59,10 +61,12 @@ func (s SystemScreen) Init() tea.Cmd { return s.start() }
 
 // Bindings implements HelpProvider.
 func (s SystemScreen) Bindings() []HelpBinding {
+	keys := s.state.options.Keys
 	return []HelpBinding{
-		{Keys: "r", Description: "refresh the inventory"},
-		{Keys: "j / k", Description: "scroll down / up"},
-		{Keys: "g / G", Description: "jump to the top / bottom"},
+		{Keys: HelpKeys(keys, "system", "refresh"), Description: "refresh the inventory"},
+		{Keys: HelpKeys(keys, "system", "move_down", "move_up"), Description: "scroll down / up"},
+		{Keys: HelpKeys(keys, "system", "first", "last"), Description: "jump to the top / bottom"},
+		{Keys: HelpKeys(keys, "system", "page_down", "page_up"), Description: "page down / up"},
 	}
 }
 
@@ -104,7 +108,7 @@ func (s SystemScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 
 func (s SystemScreen) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	state := s.state
-	switch key.String() {
+	switch state.options.Keys.Resolve("system", key.String()) {
 	case "r", "R":
 		return s, s.start()
 	case "j", "down":

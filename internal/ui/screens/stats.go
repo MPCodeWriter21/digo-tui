@@ -12,6 +12,7 @@ import (
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
 	"github.com/MPCodeWriter21/digo-tui/internal/filters"
+	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
 
@@ -24,6 +25,7 @@ type StatsOptions struct {
 	// Tree selects a whole-tree scan. False limits the scan to the files
 	// directly inside Root.
 	Tree bool
+	Keys keymap.Map
 }
 
 type statsEvent struct {
@@ -74,13 +76,14 @@ func (s StatsScreen) Init() tea.Cmd { return nil }
 
 // Bindings implements HelpProvider.
 func (s StatsScreen) Bindings() []HelpBinding {
+	keys := s.state.options.Keys
 	return []HelpBinding{
-		{Keys: "enter / s", Description: "scan file types"},
-		{Keys: "c", Description: "cancel scan"},
-		{Keys: "t", Description: "toggle tree / directory"},
-		{Keys: "b", Description: "sort by size / count"},
-		{Keys: "j / k", Description: "move down / up"},
-		{Keys: "g / G", Description: "first / last"},
+		{Keys: HelpKeys(keys, "stats", "scan"), Description: "scan file types"},
+		{Keys: HelpKeys(keys, "stats", "cancel"), Description: "cancel scan"},
+		{Keys: HelpKeys(keys, "stats", "toggle_tree"), Description: "toggle tree / directory"},
+		{Keys: HelpKeys(keys, "stats", "sort_by"), Description: "sort by size / count"},
+		{Keys: HelpKeys(keys, "stats", "move_down", "move_up"), Description: "move down / up"},
+		{Keys: HelpKeys(keys, "stats", "first", "last"), Description: "first / last"},
 	}
 }
 
@@ -128,7 +131,7 @@ func (s StatsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 
 func (s StatsScreen) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	state := s.state
-	switch key.String() {
+	switch state.options.Keys.Resolve("stats", key.String()) {
 	case "enter", "s":
 		if state.running {
 			state.status = "A scan is already running. Press c to cancel it."

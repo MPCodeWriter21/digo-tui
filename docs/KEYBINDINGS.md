@@ -13,6 +13,50 @@ shortcuts. Press `?` or `esc` to close it.
 | `?` / `esc` | Open / close help |
 | `q` / `ctrl+c` | Quit |
 
+## Custom keybindings
+
+Bindings live in the `[keys]` tables of the TOML config. Each entry replaces the
+whole key list for one action; actions you omit keep their defaults.
+
+```toml
+[keys.global]
+quit = ["ctrl+q"]
+
+[keys.explorer]
+move_down = ["x"]
+analysis = ["w"]
+```
+
+Rules:
+
+- Key names use the Bubble Tea form: `j`, `J`, `enter`, `esc`, `space`, `tab`,
+  `shift+tab`, `up`, `delete`, `f2`, `ctrl+q`, `alt+enter`.
+- A list can hold several keys for one action: `move_down = ["j", "down"]`.
+- Invalid names, empty lists, duplicate keys, conflicts inside one screen, and
+  keys reserved by the global router are rejected at startup with a clear
+  error. A screen cannot use `1`-`9` (tab jumps) or a key already bound in
+  `[keys.global]`.
+- The same key may appear in different screens.
+- `ctrl+c` always quits, even when `quit` is rebound.
+- Omitted actions keep the built-in keys; `?` shows the effective bindings for
+  the active tab. The Settings screen shows the keymap read-only with the path
+  of the loaded config file.
+
+Action names by screen:
+
+| Screen | Actions |
+| --- | --- |
+| `global` | `next_screen`, `previous_screen`, `help`, `quit` |
+| `explorer` | `move_down`, `move_up`, `first`, `last`, `open`, `enter_dir`, `parent`, `select`, `select_all`, `invert`, `clear`, `filter`, `find_name`, `find_content`, `jump`, `sizes`, `copy_path`, `copy_selected`, `reveal`, `analysis`, `delete`, `rename`, `move`, `undo`, `rename_file`, `new_folder`, `new_file`, `edit`, `info`, `copy_files`, `cut_files`, `paste`, `history_back`, `history_forward`, `home`, `hidden`, `sort`, `reverse`, `refresh`, `extend_up`, `extend_down`, `extend_home`, `extend_end` |
+| `duplicates` | `scan`, `cancel`, `min_size`, `move_down`, `move_up`, `first`, `last`, `select`, `select_all`, `clear`, `copy_path`, `copy_selected`, `reveal`, `info`, `next_group`, `previous_group`, `delete`, `rename`, `move`, `undo` |
+| `temp` | `scan`, `cancel`, `move_down`, `move_up`, `first`, `last`, `select`, `select_all`, `clear`, `copy_path`, `copy_selected`, `reveal`, `info`, `next_group`, `previous_group`, `delete`, `rename`, `move`, `undo` |
+| `stats` | `scan`, `cancel`, `toggle_tree`, `sort_by`, `move_down`, `move_up`, `first`, `last` |
+| `settings` | `move_down`, `move_up`, `first`, `last`, `activate`, `toggle`, `decrease`, `increase`, `save`, `defaults`, `revert` |
+| `system` | `refresh`, `move_down`, `move_up`, `first`, `last`, `page_down`, `page_up` |
+
+Modal editing keys (typing a name, a path, or a filter) are fixed and are not
+configurable.
+
 ## Explorer
 
 | Key | Action |
@@ -118,6 +162,9 @@ entry switches to that tab and starts the scan immediately.
 | `s` | Validate and save to the loaded config file |
 | `r` | Load defaults without saving |
 | `esc` | Revert to the last saved configuration |
+
+The `Keybindings` row is read-only. It reports how many actions are overridden
+and points at the loaded config file; see [Custom keybindings](#custom-keybindings).
 
 ## Create, rename, and paste prompts
 

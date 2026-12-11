@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/analyzer"
+	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/overlay"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/screens"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
@@ -28,6 +29,7 @@ type Options struct {
 	Stats       screens.StatsOptions
 	Settings    screens.SettingsOptions
 	System      screens.SystemOptions
+	Keys        keymap.Map
 }
 
 // Model is the root Bubble Tea model. It owns the tab catalogue and the
@@ -38,6 +40,7 @@ type Model struct {
 	versionLabel string
 	styles       theme.Styles
 	notice       string
+	keys         keymap.Map
 
 	catalog  []screens.Descriptor
 	screens  map[screens.ID]screens.Screen
@@ -56,6 +59,7 @@ func New(opts Options) Model {
 		versionLabel: opts.Version,
 		styles:       opts.Styles,
 		notice:       opts.Notice,
+		keys:         opts.Keys,
 		catalog:      catalog,
 		screens:      make(map[screens.ID]screens.Screen, len(catalog)),
 	}
@@ -69,18 +73,26 @@ func New(opts Options) Model {
 	if duplicateOptions.Strategy == "" {
 		duplicateOptions.Strategy = analyzer.DuplicateBySizeSamples
 	}
+	duplicateOptions.Keys = opts.Keys
 	explorerOptions := opts.Explorer
 	if explorerOptions.Root == "" {
 		explorerOptions.Root = opts.StartPath
 	}
+	explorerOptions.Keys = opts.Keys
 	tempOptions := opts.Temp
 	if tempOptions.Root == "" {
 		tempOptions.Root = opts.StartPath
 	}
+	tempOptions.Keys = opts.Keys
 	statsOptions := opts.Stats
 	if statsOptions.Root == "" {
 		statsOptions.Root = opts.StartPath
 	}
+	statsOptions.Keys = opts.Keys
+	settingsOptions := opts.Settings
+	settingsOptions.Keys = opts.Keys
+	systemOptions := opts.System
+	systemOptions.Keys = opts.Keys
 	for _, descriptor := range catalog {
 		switch descriptor.ID {
 		case screens.Explorer:
@@ -92,9 +104,9 @@ func New(opts Options) Model {
 		case screens.Stats:
 			model.screens[descriptor.ID] = screens.NewStats(statsOptions)
 		case screens.Settings:
-			model.screens[descriptor.ID] = screens.NewSettings(opts.Settings)
+			model.screens[descriptor.ID] = screens.NewSettings(settingsOptions)
 		case screens.System:
-			model.screens[descriptor.ID] = screens.NewSystem(opts.System)
+			model.screens[descriptor.ID] = screens.NewSystem(systemOptions)
 		default:
 			model.screens[descriptor.ID] = screens.NewPlaceholder(descriptor)
 		}
@@ -148,7 +160,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	switch key.String() {
+	resolved := m.keys.Resolve("global", key.String())
+	switch resolved {
 	case "q":
 		if m.showHelp {
 			m.showHelp = false
@@ -158,7 +171,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case "?":
 		m.showHelp = !m.showHelp
 		return m, nil
-	case "esc":
+	}
+
+	if key.String() == "esc" {
 		if m.showHelp {
 			m.showHelp = false
 			return m, nil
@@ -170,7 +185,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	switch key.String() {
+	switch resolved {
 	case "tab":
 		m.cycle(1)
 		return m, nil
@@ -369,8 +384,8 @@ func (m Model) renderHelp(width, height int) string {
 	}
 	globalKeyWidth := 19
 	globalDescWidth := maxInt(8, textWidth-globalKeyWidth-3)
-	for _, item := range globalBindings {
-		lines = append(lines, m.helpRow(item.keys, item.description, globalKeyWidth, globalDescWidth))
+	for _, item := range globalHelp(m.keys) {
+		lines = append(lines, m.helpRow(item.Keys, item.Description, globalKeyWidth, globalDescWidth))
 	}
 
 	bindings := []screens.HelpBinding(nil)

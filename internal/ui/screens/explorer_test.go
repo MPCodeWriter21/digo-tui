@@ -14,6 +14,7 @@ import (
 
 	"github.com/MPCodeWriter21/digo-tui/internal/explorer"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
+	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/search"
 	"github.com/MPCodeWriter21/digo-tui/internal/special"
 )
@@ -765,5 +766,30 @@ func TestResolveJumpPathRejectsMissing(t *testing.T) {
 	base := t.TempDir()
 	if _, _, err := resolveJumpPath(base, filepath.Join("missing", "path")); err == nil {
 		t.Fatal("missing path was accepted")
+	}
+}
+
+func TestExplorerHonoursCustomKeymap(t *testing.T) {
+	root := t.TempDir()
+	writeExplorerFile(t, filepath.Join(root, "a.txt"), "a")
+	writeExplorerFile(t, filepath.Join(root, "b.txt"), "b")
+
+	keys, err := keymap.Build(map[string]map[string][]string{
+		"explorer": {"move_down": {"x"}},
+	})
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	screen := NewExplorer(ExplorerOptions{Root: root, Keys: keys})
+	screen, _ = screen.Update(runeKey('x'))
+	finder := screen.(FileExplorer)
+	if finder.state.cursor != 1 {
+		t.Fatalf("custom key did not move: cursor = %d", finder.state.cursor)
+	}
+
+	screen, _ = screen.Update(runeKey('j'))
+	finder = screen.(FileExplorer)
+	if finder.state.cursor != 1 {
+		t.Fatalf("removed default key still moved: cursor = %d", finder.state.cursor)
 	}
 }

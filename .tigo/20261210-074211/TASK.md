@@ -1,6 +1,6 @@
 # Make keybindings user-configurable
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 35
 - TAGS: ui, config, enhancement
 

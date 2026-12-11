@@ -15,6 +15,7 @@ import (
 	"github.com/MPCodeWriter21/digo-tui/internal/batch"
 	"github.com/MPCodeWriter21/digo-tui/internal/filters"
 	"github.com/MPCodeWriter21/digo-tui/internal/icons"
+	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/reveal"
 	"github.com/MPCodeWriter21/digo-tui/internal/special"
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
@@ -31,6 +32,7 @@ type TempOptions struct {
 	UseBuiltinPatterns bool
 	Patterns           []string
 	NerdFonts          bool
+	Keys               keymap.Map
 }
 
 type tempEvent struct {
@@ -100,18 +102,19 @@ func (t TempFinder) Init() tea.Cmd { return nil }
 
 // Bindings implements HelpProvider.
 func (t TempFinder) Bindings() []HelpBinding {
+	keys := t.state.options.Keys
 	return []HelpBinding{
-		{Keys: "enter / s", Description: "start scan"},
-		{Keys: "c", Description: "cancel scan"},
-		{Keys: "j / k", Description: "move down / up"},
-		{Keys: "g / G", Description: "first / last"},
-		{Keys: "space", Description: "select item"},
-		{Keys: "y / Y", Description: "copy path(s)"},
-		{Keys: "A / esc", Description: "all / clear"},
-		{Keys: "J / K", Description: "next / prev"},
-		{Keys: "o / i", Description: "reveal / file info"},
-		{Keys: "n / v / u", Description: "batch rename / move / undo last batch"},
-		{Keys: "d / delete", Description: "delete selected"},
+		{Keys: HelpKeys(keys, "temp", "scan"), Description: "start scan"},
+		{Keys: HelpKeys(keys, "temp", "cancel"), Description: "cancel scan"},
+		{Keys: HelpKeys(keys, "temp", "move_down", "move_up"), Description: "move down / up"},
+		{Keys: HelpKeys(keys, "temp", "first", "last"), Description: "first / last"},
+		{Keys: HelpKeys(keys, "temp", "select"), Description: "select item"},
+		{Keys: HelpKeys(keys, "temp", "copy_path", "copy_selected"), Description: "copy path(s)"},
+		{Keys: HelpKeys(keys, "temp", "select_all", "clear"), Description: "all / clear"},
+		{Keys: HelpKeys(keys, "temp", "next_group", "previous_group"), Description: "next / prev"},
+		{Keys: HelpKeys(keys, "temp", "reveal", "info"), Description: "reveal / file info"},
+		{Keys: HelpKeys(keys, "temp", "rename", "move", "undo"), Description: "batch rename / move / undo last batch"},
+		{Keys: HelpKeys(keys, "temp", "delete"), Description: "delete selected"},
 	}
 }
 
@@ -245,7 +248,7 @@ func (t TempFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return t, nil
 	}
 
-	switch key.String() {
+	switch state.options.Keys.Resolve("temp", key.String()) {
 	case "enter", "s":
 		if state.running {
 			state.status = "A scan is already running. Press c to cancel it."

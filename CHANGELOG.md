@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed dark theme with a palette registry ready for named themes.
 - Keyboard navigation with Tab/Shift+Tab, number keys, a help view, and
   `q`/Ctrl+C to quit.
+- User-configurable keymap: override the global router and per-screen actions
+  under `[keys]` in the TOML config. Invalid names, duplicate keys, conflicts
+  inside one screen, and keys reserved by the global router fail startup with a
+  clear error. The help popup renders the effective keys, and Settings shows
+  the keymap read-only with the config path.
 - TOML configuration loading with defaults, validation, atomic saves, and
   project-local (`.digo.toml`) and user-config discovery.
 - Parallel analysis walker with configurable workers, depth limits,
