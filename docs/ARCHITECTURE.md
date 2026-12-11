@@ -30,6 +30,7 @@ not read configuration files, and the config package does not import the UI.
 | `internal/fileops` | Recursive copy, cross-device move, and unique destination names. |
 | `internal/info` | File metadata, content probes, and on-demand SHA-256. |
 | `internal/keymap` | Built-in key bindings, user overrides, and conflict checks. |
+| `internal/ui/screens/overview.go` | Combined summary over every analyzer. |
 | `internal/system` | Read-only hardware, disk, and network inventory. |
 | `internal/special` | Directory role detection from names and marker files. |
 | `internal/icons` | Nerd font glyphs for files, folders, and special directories. |

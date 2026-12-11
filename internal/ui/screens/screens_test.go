@@ -8,7 +8,7 @@ import (
 )
 
 func TestCatalogOrder(t *testing.T) {
-	want := []ID{Explorer, Duplicates, Temp, Stats, Settings, System}
+	want := []ID{Explorer, Overview, Duplicates, Temp, Stats, Settings, System}
 	got := All()
 	if len(got) != len(want) {
 		t.Fatalf("catalogue length = %d, want %d", len(got), len(want))

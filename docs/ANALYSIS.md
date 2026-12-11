@@ -88,6 +88,21 @@ and scanned byte total. Types sort by size, count, and extension; the
 Statistics screen can re-sort them by count. The same walker filters and depth
 limits apply, so excluded files are not counted.
 
+## Overview
+
+`analyzer.AnalyzeOverview` runs the file summary, `FindDuplicates`,
+`FindTempFiles`, and special-directory detection for one root. The first three
+scans run concurrently under one context; the worker budget is split between
+them. The file summary walk collects totals, type totals, largest files, empty
+files and directories, and broken symlinks. Special-directory detection probes
+each directory after the scans and sizes every match with `dirsize`.
+
+`OverviewResult` carries the combined totals, type list, largest files,
+duplicate summary, temp summary, special directories, errors, and duration.
+`OverviewProgress` reports the active phase and the four-stage completion count.
+A cancelled run returns the partial result with the context error. The UI
+consumes this through the Overview tab; see [OVERVIEW.md](OVERVIEW.md).
+
 ## Progress
 
 `ProgressFunc` receives snapshots at most every 100 ms or every 512 emitted

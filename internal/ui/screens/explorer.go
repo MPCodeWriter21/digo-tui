@@ -122,6 +122,11 @@ type analysisTarget struct {
 
 var analysisTargets = []analysisTarget{
 	{
+		ID:          Overview,
+		Title:       "Full overview",
+		Description: "Run every analyzer and show one summary",
+	},
+	{
 		ID:          Duplicates,
 		Title:       "Duplicate finder",
 		Description: "Find identical files",
@@ -184,7 +189,7 @@ func (e FileExplorer) Bindings() []HelpBinding {
 		{Keys: HelpKeys(keys, "explorer", "copy_path", "copy_selected"), Description: "copy path(s)"},
 		{Keys: HelpKeys(keys, "explorer", "select_all", "clear"), Description: "all / clear"},
 		{Keys: HelpKeys(keys, "explorer", "reveal"), Description: "reveal"},
-		{Keys: HelpKeys(keys, "explorer", "analysis"), Description: "analyze"},
+		{Keys: HelpKeys(keys, "explorer", "analysis", "overview"), Description: "analyze / full overview"},
 		{Keys: HelpKeys(keys, "explorer", "rename", "move", "undo"), Description: "batch rename / move / undo last batch"},
 		{Keys: HelpKeys(keys, "explorer", "rename_file", "new_folder", "new_file"), Description: "rename / new folder / new file"},
 		{Keys: HelpKeys(keys, "explorer", "copy_files", "cut_files", "paste"), Description: "copy / cut / paste files"},
@@ -417,6 +422,10 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	case "a":
 		state.analysisMenu = true
 		state.analysisCursor = 0
+	case "O":
+		root := state.analysisTarget()
+		state.status = "Starting full overview in " + root + "."
+		return e, analysisRequestCommand(Overview, root)
 	case "/":
 		return e.startPrompt(promptFilter)
 	case "f":

@@ -38,6 +38,7 @@ archives:
       - CHANGELOG.md
       - docs/KEYBINDINGS.md
       - docs/CONFIGURATION.md
+      - docs/OVERVIEW.md
       - docs/SYSTEM.md
       - docs/THEMES.md
 

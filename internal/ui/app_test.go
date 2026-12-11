@@ -49,10 +49,10 @@ func TestNewUnknownScreenFallsBack(t *testing.T) {
 
 func TestSystemTabShortcut(t *testing.T) {
 	model := testModel()
-	updated, _ := model.Update(runeMessage('6'))
+	updated, _ := model.Update(runeMessage('7'))
 	model = updated.(Model)
 	if got := model.activeID(); got != screens.System {
-		t.Fatalf("key 6 active = %q", got)
+		t.Fatalf("key 7 active = %q", got)
 	}
 }
 
@@ -123,7 +123,7 @@ func TestTabCyclingWraps(t *testing.T) {
 
 	updated, _ := model.Update(keyMessage(tea.KeyTab))
 	model = updated.(Model)
-	if got := model.activeID(); got != screens.Duplicates {
+	if got := model.activeID(); got != screens.Overview {
 		t.Fatalf("after tab active = %q", got)
 	}
 
@@ -186,13 +186,13 @@ func TestNumberKeysJump(t *testing.T) {
 
 	updated, _ := model.Update(runeMessage('3'))
 	model = updated.(Model)
-	if got := model.activeID(); got != screens.Temp {
+	if got := model.activeID(); got != screens.Duplicates {
 		t.Fatalf("after 3 active = %q", got)
 	}
 
 	updated, _ = model.Update(runeMessage('9'))
 	model = updated.(Model)
-	if got := model.activeID(); got != screens.Temp {
+	if got := model.activeID(); got != screens.Duplicates {
 		t.Fatalf("out-of-range jump changed screen to %q", got)
 	}
 }

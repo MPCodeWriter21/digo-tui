@@ -9,7 +9,7 @@ shortcuts. Press `?` or `esc` to close it.
 | Key | Action |
 | --- | --- |
 | `tab` / `shift+tab` | Next / previous screen |
-| `1`-`6` | Jump to Explorer, Duplicates, Temp files, Statistics, Settings, or System |
+| `1`-`7` | Jump to Explorer, Overview, Duplicates, Temp files, Statistics, Settings, or System |
 | `?` / `esc` | Open / close help |
 | `q` / `ctrl+c` | Quit |
 
@@ -47,7 +47,8 @@ Action names by screen:
 | Screen | Actions |
 | --- | --- |
 | `global` | `next_screen`, `previous_screen`, `help`, `quit` |
-| `explorer` | `move_down`, `move_up`, `first`, `last`, `open`, `enter_dir`, `parent`, `select`, `select_all`, `invert`, `clear`, `filter`, `find_name`, `find_content`, `jump`, `sizes`, `copy_path`, `copy_selected`, `reveal`, `analysis`, `delete`, `rename`, `move`, `undo`, `rename_file`, `new_folder`, `new_file`, `edit`, `info`, `copy_files`, `cut_files`, `paste`, `history_back`, `history_forward`, `home`, `hidden`, `sort`, `reverse`, `refresh`, `extend_up`, `extend_down`, `extend_home`, `extend_end` |
+| `explorer` | `move_down`, `move_up`, `first`, `last`, `open`, `enter_dir`, `parent`, `select`, `select_all`, `invert`, `clear`, `filter`, `find_name`, `find_content`, `jump`, `sizes`, `copy_path`, `copy_selected`, `reveal`, `analysis`, `overview`, `delete`, `rename`, `move`, `undo`, `rename_file`, `new_folder`, `new_file`, `edit`, `info`, `copy_files`, `cut_files`, `paste`, `history_back`, `history_forward`, `home`, `hidden`, `sort`, `reverse`, `refresh`, `extend_up`, `extend_down`, `extend_home`, `extend_end` |
+| `overview` | `scan`, `cancel`, `refresh`, `activate`, `move_down`, `move_up`, `first`, `last` |
 | `duplicates` | `scan`, `cancel`, `min_size`, `move_down`, `move_up`, `first`, `last`, `select`, `select_all`, `clear`, `copy_path`, `copy_selected`, `reveal`, `info`, `next_group`, `previous_group`, `delete`, `rename`, `move`, `undo` |
 | `temp` | `scan`, `cancel`, `move_down`, `move_up`, `first`, `last`, `select`, `select_all`, `clear`, `copy_path`, `copy_selected`, `reveal`, `info`, `next_group`, `previous_group`, `delete`, `rename`, `move`, `undo` |
 | `stats` | `scan`, `cancel`, `toggle_tree`, `sort_by`, `move_down`, `move_up`, `first`, `last` |
@@ -84,6 +85,7 @@ configurable.
 | `~` | Home directory |
 | `z` | Show or hide directory sizes |
 | `a` | Open the analysis menu |
+| `O` | Open the full Overview tab and scan the focused directory |
 | `n` / `v` | Batch rename / move selected entries or the cursor entry |
 | `u` | Undo the last batch rename or move |
 | `d` / `delete` | Delete selected entries |
@@ -99,10 +101,24 @@ placeholder until a size is ready. Finished sizes are cached, so navigation,
 hidden-file changes, and toggling `z` reuse them; only `r` reloads and
 recomputes them. Sorting by size uses the measured directory sizes.
 
-The analysis menu runs the duplicate finder, the temp-file finder, or the
-file-type statistics on a directory without leaving the Explorer. The target is the focused directory,
-or the Explorer's current directory when the cursor is on a file. Choosing an
-entry switches to that tab and starts the scan immediately.
+The analysis menu runs the full overview, the duplicate finder, the temp-file
+finder, or the file-type statistics on a directory without leaving the Explorer.
+The target is the focused directory, or the Explorer's current directory when
+the cursor is on a file. Choosing an entry switches to that tab and starts the
+scan immediately. `O` skips the menu and starts the overview directly.
+
+## Overview
+
+| Key | Action |
+| --- | --- |
+| `enter` | Start the analysis, or open the focused section link |
+| `s` / `r` | Start or rerun the analysis |
+| `c` | Cancel the running analysis |
+| `j` / `k` | Move down / up |
+| `g` / `G` | First / last row |
+
+Section links open Statistics, the Duplicate finder, Temp files, or the file
+info panel. See [OVERVIEW.md](OVERVIEW.md).
 
 ## Duplicates
 

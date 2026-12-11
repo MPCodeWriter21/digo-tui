@@ -263,3 +263,21 @@ func TestThemePickerScrollsLongList(t *testing.T) {
 		t.Fatalf("offscreen first theme is still rendered:\n%s", view)
 	}
 }
+
+func TestSettingsEditsOverviewRows(t *testing.T) {
+	screen, _ := settingsScreen(t)
+	for settingFields[screen.state.cursor].Key != "analysis.overview_top" {
+		screen = pressKey(t, screen, runeKey('j'))
+	}
+	before := screen.state.form.Analysis.OverviewTop
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyRight})
+	if got := screen.state.form.Analysis.OverviewTop; got != before+1 {
+		t.Fatalf("overview rows = %d, want %d", got, before+1)
+	}
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	screen.state.input = "25"
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	if got := screen.state.form.Analysis.OverviewTop; got != 25 {
+		t.Fatalf("overview rows after edit = %d, want 25", got)
+	}
+}

@@ -14,6 +14,7 @@ type ID string
 
 const (
 	Explorer   ID = "explorer"
+	Overview   ID = "overview"
 	Duplicates ID = "duplicates"
 	Temp       ID = "temp"
 	Stats      ID = "stats"
@@ -53,6 +54,17 @@ var catalog = []Descriptor{
 			"Vim and arrow navigation with sort controls",
 			"Hidden-file toggle and permission-safe errors",
 			"Delete selected entries through the trash",
+		},
+	},
+	{
+		ID:          Overview,
+		Title:       "Overview",
+		Description: "Run every analyzer and see one summary of the directory.",
+		Roadmap: []string{
+			"One scan for totals, file types, duplicates, temp items, and special directories",
+			"Largest files with direct file info",
+			"Section links into the detailed tabs",
+			"Shared progress and one cancel action",
 		},
 	},
 	{

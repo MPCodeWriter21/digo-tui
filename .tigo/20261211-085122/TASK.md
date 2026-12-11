@@ -1,6 +1,6 @@
 # Add a general directory analysis overview
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 65
 - TAGS: analysis, ui, v1
 

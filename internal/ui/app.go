@@ -25,6 +25,7 @@ type Options struct {
 	Notice      string
 	Duplicates  screens.DuplicateOptions
 	Explorer    screens.ExplorerOptions
+	Overview    screens.OverviewOptions
 	Temp        screens.TempOptions
 	Stats       screens.StatsOptions
 	Settings    screens.SettingsOptions
@@ -79,6 +80,14 @@ func New(opts Options) Model {
 		explorerOptions.Root = opts.StartPath
 	}
 	explorerOptions.Keys = opts.Keys
+	overviewOptions := opts.Overview
+	if overviewOptions.Root == "" {
+		overviewOptions.Root = opts.StartPath
+	}
+	if overviewOptions.Strategy == "" {
+		overviewOptions.Strategy = analyzer.DuplicateBySizeSamples
+	}
+	overviewOptions.Keys = opts.Keys
 	tempOptions := opts.Temp
 	if tempOptions.Root == "" {
 		tempOptions.Root = opts.StartPath
@@ -97,6 +106,8 @@ func New(opts Options) Model {
 		switch descriptor.ID {
 		case screens.Explorer:
 			model.screens[descriptor.ID] = screens.NewExplorer(explorerOptions)
+		case screens.Overview:
+			model.screens[descriptor.ID] = screens.NewOverview(overviewOptions)
 		case screens.Duplicates:
 			model.screens[descriptor.ID] = screens.NewDuplicates(duplicateOptions)
 		case screens.Temp:

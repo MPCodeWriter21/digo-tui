@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Overview tab that runs the file summary, duplicate finder, temp finder, and
+  special-directory detection on one directory, then reports totals, top file
+  types, largest files, duplicate waste, temp items, empty entries, broken
+  symlinks, special directories, and scan errors. Section rows open the matching
+  detail tab or the file info panel; `analysis.overview_top` sets the row limit.
+  The Explorer opens it with `O` or from the analysis menu.
 - Named theme registry with 13 palettes: the Digo dark and light defaults,
   Catppuccin Mocha and Latte, Dracula, Nord, Gruvbox dark and light, Solarized
   dark and light, Tokyo Night, Atom One Dark, and Monokai.

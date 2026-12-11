@@ -44,6 +44,9 @@ and even function as a file explorer.
   and directories, broken symlinks.
 - **File-type statistics** — percentage breakdowns by count and size, with
   whole-tree and current-directory scopes.
+- **Overview** — one scan for totals, top file types, largest files,
+  duplicate waste, temp items, special directories, and errors, with section
+  links into the detail tabs.
 - **Filters** — include/exclude rules by glob, extension, size, and age,
   applied before *and* after analysis.
 - **Batch rename and move** — regex or literal rename transforms, prefix and
@@ -148,6 +151,7 @@ extensions = ["tmp"]
 - [x] Special-directory recognition (git, venvs, editor and browser profiles)
 - [x] Nerd font icons with a config toggle
 - [x] File-type percentages
+- [x] One-shot overview across every analyzer
 - [x] Config file (TOML) + settings screen
 - [x] Batch rename and move with pattern rules
 - [x] Deep file info panel

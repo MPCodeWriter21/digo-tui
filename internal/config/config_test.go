@@ -39,6 +39,9 @@ func TestDefaults(t *testing.T) {
 	if cfg.Duplicates.FuzzyThreshold != defaultFuzzyThreshold {
 		t.Fatalf("fuzzy threshold = %f, want %f", cfg.Duplicates.FuzzyThreshold, defaultFuzzyThreshold)
 	}
+	if cfg.Analysis.OverviewTop != 10 {
+		t.Fatalf("overview rows = %d, want 10", cfg.Analysis.OverviewTop)
+	}
 	if !cfg.Temp.UseBuiltinPatterns {
 		t.Fatal("builtin temp patterns should default to true")
 	}
@@ -157,6 +160,7 @@ func TestValidate(t *testing.T) {
 		{name: "empty screen", mutate: func(c *Config) { c.StartScreen = "" }, want: "start_screen"},
 		{name: "negative depth", mutate: func(c *Config) { c.Analysis.MaxDepth = -1 }, want: "max_depth"},
 		{name: "negative workers", mutate: func(c *Config) { c.Analysis.Workers = -1 }, want: "workers"},
+		{name: "negative overview rows", mutate: func(c *Config) { c.Analysis.OverviewTop = -1 }, want: "overview_top"},
 		{name: "bad strategy", mutate: func(c *Config) { c.Duplicates.Strategy = "magic" }, want: "duplicates.strategy"},
 		{name: "negative sample", mutate: func(c *Config) { c.Duplicates.SampleBytes = -1 }, want: "sample_bytes"},
 		{name: "negative min size", mutate: func(c *Config) { c.Duplicates.MinSize = -1 }, want: "min_size"},
@@ -198,6 +202,7 @@ func TestSaveRoundTrip(t *testing.T) {
 	want := Defaults()
 	want.StartScreen = "duplicates"
 	want.Analysis.Workers = 4
+	want.Analysis.OverviewTop = 5
 	want.Duplicates.SampleBytes = 8192
 	want.UI.ShowHidden = true
 	want.UI.ThemeDir = "~/palettes"

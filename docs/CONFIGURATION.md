@@ -21,12 +21,13 @@ project-local file wins over the user file.
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `theme` | string | `"digo-dark"` | Named palette. Unknown names fall back to the default with a warning. |
-| `start_screen` | string | `"explorer"` | Tab opened at startup: `explorer`, `duplicates`, `temp`, `stats`, `settings`, `system`. |
+| `start_screen` | string | `"explorer"` | Tab opened at startup: `explorer`, `overview`, `duplicates`, `temp`, `stats`, `settings`, `system`. |
 | `ui.show_hidden` | bool | `false` | Show hidden files in listings. |
 | `ui.nerd_fonts` | bool | `true` | Render nerd font icons for entries. Set to `false` on terminals without a patched font. |
 | `ui.theme_dir` | string | user config `themes/` | Directory of custom palette TOML files. See [THEMES.md](THEMES.md). |
 | `analysis.max_depth` | int | `0` | Directory recursion limit; `0` means unlimited. |
 | `analysis.workers` | int | `0` | Scan concurrency; `0` means one worker per CPU. |
+| `analysis.overview_top` | int | `10` | Rows shown for file types, largest files, and special directories in the Overview. `0` uses 10. |
 | `duplicates.strategy` | string | `"size-samples"` | `size-samples`, `full-hash`, `full-bytes`, `name`, `media-name`, or `media-name-fuzzy`. |
 | `duplicates.sample_bytes` | int | `4096` | Bytes sampled from the start and end of a file. |
 | `duplicates.min_size` | int | `4096` | Files smaller than this are skipped by the walker and never compared. |
@@ -56,6 +57,9 @@ Each filter rule accepts these optional fields; an empty rule matches nothing:
 ```toml
 theme = "digo-dark"
 start_screen = "explorer"
+
+[analysis]
+overview_top = 10
 
 [ui]
 show_hidden = false
@@ -118,6 +122,9 @@ analysis = ["w"]
   the loaded file, `r` loads defaults without saving, and `esc` reverts to the
   last saved configuration. Validation errors stay on screen; they never exit
   the app. Theme and start-screen changes take effect on the next start.
+- The Overview runs the file summary, duplicate finder, and temp finder
+  concurrently and splits `analysis.workers` between them. See
+  [OVERVIEW.md](OVERVIEW.md).
 - `[keys]` entries replace the whole key list for one action; omitted actions
   keep their defaults. Invalid names, duplicate keys, conflicts inside a
   screen, and keys reserved by the global router stop startup with an error.

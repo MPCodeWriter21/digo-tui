@@ -96,6 +96,9 @@ type AnalysisConfig struct {
 	MaxDepth int `toml:"max_depth"`
 	// Workers sets the scan concurrency. Zero means one per CPU.
 	Workers int `toml:"workers"`
+	// OverviewTop is how many file types, largest files, and special
+	// directories the overview lists. Zero uses 10.
+	OverviewTop int `toml:"overview_top"`
 }
 
 // DuplicateConfig holds duplicate-finder defaults.
@@ -152,8 +155,9 @@ func Defaults() Config {
 			NerdFonts:  true,
 		},
 		Analysis: AnalysisConfig{
-			MaxDepth: 0,
-			Workers:  0,
+			MaxDepth:    0,
+			Workers:     0,
+			OverviewTop: 10,
 		},
 		Duplicates: DuplicateConfig{
 			Strategy:       StrategySizeSamples,
@@ -187,6 +191,9 @@ func (c Config) Validate() error {
 	}
 	if c.Analysis.Workers < 0 {
 		problems = append(problems, errors.New("analysis.workers must be zero or greater"))
+	}
+	if c.Analysis.OverviewTop < 0 {
+		problems = append(problems, errors.New("analysis.overview_top must be zero or greater"))
 	}
 	if !c.Duplicates.Strategy.Valid() {
 		problems = append(problems, fmt.Errorf("duplicates.strategy %q is not one of %s, %s, %s, %s, %s, %s",

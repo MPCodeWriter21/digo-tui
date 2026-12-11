@@ -65,6 +65,7 @@ var settingFields = []settingField{
 	{Key: "ui.nerd_fonts", Label: "Nerd fonts", Kind: settingBool, Hint: "space toggles nerd font icons"},
 	{Key: "analysis.max_depth", Label: "Scan depth", Kind: settingInt, Hint: "0 means unlimited; left/right adjust by one"},
 	{Key: "analysis.workers", Label: "Scan workers", Kind: settingInt, Hint: "0 means one per CPU; left/right adjust by one"},
+	{Key: "analysis.overview_top", Label: "Overview rows", Kind: settingInt, Hint: "file types, largest files, and special directories listed"},
 	{Key: "duplicates.strategy", Label: "Duplicate strategy", Kind: settingChoice, Hint: "left/right cycles the matching strategy"},
 	{Key: "duplicates.sample_bytes", Label: "Sample bytes", Kind: settingInt, Hint: "bytes sampled per end; enter accepts suffixes"},
 	{Key: "duplicates.min_size", Label: "Minimum size", Kind: settingInt, Hint: "smaller files are skipped; enter accepts suffixes"},
@@ -426,6 +427,8 @@ func (s *settingsState) adjust(field settingField, delta int) {
 		s.form.Analysis.MaxDepth = clampInt(s.form.Analysis.MaxDepth+delta, 0, 1024)
 	case "analysis.workers":
 		s.form.Analysis.Workers = clampInt(s.form.Analysis.Workers+delta, 0, 256)
+	case "analysis.overview_top":
+		s.form.Analysis.OverviewTop = clampInt(s.form.Analysis.OverviewTop+delta, 0, 100)
 	case "duplicates.sample_bytes":
 		s.form.Duplicates.SampleBytes = clampInt64(s.form.Duplicates.SampleBytes+int64(delta)*1024, 0, 1<<30)
 	case "duplicates.min_size":
@@ -456,6 +459,8 @@ func (s *settingsState) editSeed(field settingField) string {
 		return strconv.Itoa(s.form.Analysis.MaxDepth)
 	case "analysis.workers":
 		return strconv.Itoa(s.form.Analysis.Workers)
+	case "analysis.overview_top":
+		return strconv.Itoa(s.form.Analysis.OverviewTop)
 	case "duplicates.sample_bytes":
 		return strconv.FormatInt(s.form.Duplicates.SampleBytes, 10)
 	case "duplicates.min_size":
@@ -487,6 +492,12 @@ func (s *settingsState) commitEdit(field settingField) error {
 			return fmt.Errorf("scan workers must be zero or a positive number")
 		}
 		s.form.Analysis.Workers = parsed
+	case "analysis.overview_top":
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed < 0 {
+			return fmt.Errorf("overview rows must be zero or a positive number")
+		}
+		s.form.Analysis.OverviewTop = parsed
 	case "duplicates.sample_bytes":
 		parsed, err := parseSizeInput(value)
 		if err != nil {
@@ -605,6 +616,11 @@ func (s *settingsState) display(field settingField) string {
 			return "auto"
 		}
 		return strconv.Itoa(s.form.Analysis.Workers)
+	case "analysis.overview_top":
+		if s.form.Analysis.OverviewTop == 0 {
+			return "auto (10)"
+		}
+		return strconv.Itoa(s.form.Analysis.OverviewTop)
 	case "duplicates.strategy":
 		return string(s.form.Duplicates.Strategy)
 	case "duplicates.sample_bytes":

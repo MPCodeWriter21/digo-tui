@@ -16,6 +16,8 @@ func TestDefaultResolve(t *testing.T) {
 		{"explorer", "down", "j"},
 		{"explorer", "up", "k"},
 		{"explorer", " ", " "},
+		{"overview", "down", "j"},
+		{"overview", "r", "r"},
 		{"global", "shift+tab", "shift+tab"},
 		{"system", "home", "g"},
 	}

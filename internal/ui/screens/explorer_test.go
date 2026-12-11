@@ -213,8 +213,8 @@ func TestExplorerAnalysisMenuSendsRequest(t *testing.T) {
 	if !ok {
 		t.Fatalf("selection returned %T", command())
 	}
-	if request.Target != Duplicates {
-		t.Fatalf("target = %q, want duplicates", request.Target)
+	if request.Target != Overview {
+		t.Fatalf("target = %q, want overview", request.Target)
 	}
 	if request.Root != filepath.Join(root, "nested") {
 		t.Fatalf("root = %q, want the focused directory", request.Root)
@@ -227,6 +227,7 @@ func TestExplorerAnalysisUsesCurrentDirectoryForFiles(t *testing.T) {
 
 	screen := NewExplorer(ExplorerOptions{Root: root})
 	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyDown})
 	screen, _ = screen.Update(tea.KeyMsg{Type: tea.KeyDown})
 	_, command := screen.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if command == nil {
