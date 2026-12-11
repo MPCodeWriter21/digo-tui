@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/config"
 	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
@@ -746,21 +747,36 @@ func (s SettingsScreen) View(styles theme.Styles, width, height int) string {
 func (s SettingsScreen) renderThemePicker(styles theme.Styles, width, height int) string {
 	state := s.state
 	picker := state.themePicker
-	boxWidth := width - 8
-	if boxWidth > 58 {
-		boxWidth = 58
-	}
-	if boxWidth < 24 {
-		boxWidth = maxInt(16, width-2)
-	}
-	textWidth := maxInt(12, boxWidth-4)
 
-	maxRows := height - 8
+	// The popup adds one border cell per side and two padding cells per side.
+	const frame = 6
+	totalWidth := width - 8
+	if totalWidth > 60 {
+		totalWidth = 60
+	}
+	if totalWidth < 24+frame {
+		totalWidth = maxInt(18+frame, width-2)
+	}
+	textWidth := maxInt(12, totalWidth-frame)
+	boxWidth := textWidth + 4
+
+	// Keep the border inside short terminals: the hint and footer are dropped
+	// before any row or border is cut.
+	showHint := height >= 14
+	showFooter := height >= 11
+	chrome := 4
+	if showHint {
+		chrome++
+	}
+	if showFooter {
+		chrome += 2
+	}
+	maxRows := height - chrome
 	if maxRows > 14 {
 		maxRows = 14
 	}
-	if maxRows < 3 {
-		maxRows = 3
+	if maxRows < 1 {
+		maxRows = 1
 	}
 	if maxRows > len(state.themes) {
 		maxRows = len(state.themes)
@@ -776,11 +792,12 @@ func (s SettingsScreen) renderThemePicker(styles theme.Styles, width, height int
 		end = len(state.themes)
 	}
 
-	lines := []string{
-		styles.Title.Render(truncatePlain("Themes", textWidth)),
-		styles.Muted.Render(truncatePlain("Preview applies immediately. enter chooses, esc cancels.", textWidth)),
-		"",
+	lines := []string{styles.Title.Render(truncatePlain("Themes", textWidth))}
+	if showHint {
+		lines = append(lines, styles.Muted.Render(truncatePlain(
+			"Preview applies live. enter chooses, esc cancels.", textWidth)))
 	}
+	lines = append(lines, "")
 	for index := picker.offset; index < end; index++ {
 		name := state.themes[index]
 		description := ""
@@ -793,16 +810,22 @@ func (s SettingsScreen) renderThemePicker(styles theme.Styles, width, height int
 			prefix = styles.Accent.Render("› ")
 			style = styles.Accent
 		}
-		row := name
-		if description != "" {
-			row += "  " + styles.Muted.Render(truncatePlain(description, maxInt(8, textWidth-len(name)-4)))
+		row := prefix + style.Render(truncatePlain(name, maxInt(4, textWidth-2)))
+		remaining := textWidth - lipgloss.Width(row) - 2
+		if description != "" && remaining > 4 {
+			row += "  " + styles.Muted.Render(truncatePlain(description, remaining))
 		}
-		lines = append(lines, prefix+style.Render(truncatePlain(row, maxInt(8, textWidth-2))))
+		if pad := textWidth - lipgloss.Width(row); pad > 0 {
+			row += strings.Repeat(" ", pad)
+		}
+		lines = append(lines, row)
 	}
-	lines = append(lines,
-		"",
-		styles.Muted.Render(truncatePlain("j/k scroll  g/G first/last  enter choose  esc cancel", textWidth)),
-	)
+	if showFooter {
+		lines = append(lines,
+			"",
+			styles.Muted.Render(truncatePlain("j/k scroll  g/G first/last  enter choose  esc cancel", textWidth)),
+		)
+	}
 	return styles.Popup.Width(boxWidth).Render(strings.Join(lines, "\n"))
 }
 

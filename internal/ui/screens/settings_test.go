@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/config"
 )
@@ -279,5 +281,47 @@ func TestSettingsEditsOverviewRows(t *testing.T) {
 	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
 	if got := screen.state.form.Analysis.OverviewTop; got != 25 {
 		t.Fatalf("overview rows after edit = %d, want 25", got)
+	}
+}
+
+func TestThemePickerBordersFitSmallScreens(t *testing.T) {
+	cases := []struct{ width, height int }{
+		{70, 14},
+		{40, 10},
+		{50, 6},
+	}
+	for _, tc := range cases {
+		screen, _ := settingsScreen(t)
+		screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+		if screen.state.themePicker == nil {
+			t.Fatal("enter did not open the theme picker")
+		}
+
+		view := screen.View(testStyles(), tc.width, tc.height)
+		lines := strings.Split(view, "\n")
+		if len(lines) != tc.height {
+			t.Fatalf("%dx%d lines = %d, want %d", tc.width, tc.height, len(lines), tc.height)
+		}
+		for index, line := range lines {
+			if got := lipgloss.Width(line); got != tc.width {
+				t.Fatalf("%dx%d line %d width = %d, want %d: %q", tc.width, tc.height, index, got, tc.width, line)
+			}
+		}
+		plain := ansi.Strip(view)
+		for _, want := range []string{"╭", "╮", "╰", "╯", "Themes"} {
+			if !strings.Contains(plain, want) {
+				t.Fatalf("%dx%d popup missing %q:\n%s", tc.width, tc.height, want, plain)
+			}
+		}
+	}
+}
+
+func TestThemePickerKeepsRowTextIntact(t *testing.T) {
+	screen, _ := settingsScreen(t)
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	screen = pressKey(t, screen, runeKey('j'))
+	view := ansi.Strip(screen.View(testStyles(), 80, 16))
+	if !strings.Contains(view, "digo-light") || !strings.Contains(view, "Default light palette") {
+		t.Fatalf("picker row lost its text:\n%s", view)
 	}
 }

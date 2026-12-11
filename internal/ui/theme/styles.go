@@ -1,11 +1,19 @@
 package theme
 
-import "github.com/charmbracelet/lipgloss"
+import (
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+)
 
 // Styles are the prebuilt styles derived from a Palette.
 type Styles struct {
 	Palette Palette
 
+	// Screen paints the full terminal background and is used to fill every
+	// line of the final view.
+	Screen      lipgloss.Style
 	Header      lipgloss.Style
 	HeaderPath  lipgloss.Style
 	TabActive   lipgloss.Style
@@ -27,14 +35,24 @@ type Styles struct {
 	RowCursor   lipgloss.Style
 	RowSelected lipgloss.Style
 	Popup       lipgloss.Style
+
+	screenPrefix string
+	screenSuffix string
 }
 
 // NewStyles builds every style used by the UI from one palette.
 func NewStyles(palette Palette) Styles {
+	screen := lipgloss.NewStyle().
+		Background(palette.Background).
+		Foreground(palette.Foreground)
+	prefix, suffix := styleCodes(screen)
 	return Styles{
-		Palette:    palette,
-		Header:     lipgloss.NewStyle().Foreground(palette.Accent).Bold(true),
-		HeaderPath: lipgloss.NewStyle().Foreground(palette.Muted),
+		Palette:      palette,
+		Screen:       screen,
+		screenPrefix: prefix,
+		screenSuffix: suffix,
+		Header:       lipgloss.NewStyle().Foreground(palette.Accent).Bold(true),
+		HeaderPath:   lipgloss.NewStyle().Foreground(palette.Muted),
 		TabActive: lipgloss.NewStyle().
 			Background(palette.Accent).
 			Foreground(palette.Background).
@@ -62,4 +80,37 @@ func NewStyles(palette Palette) Styles {
 			BorderForeground(palette.Accent).
 			Padding(0, 2),
 	}
+}
+
+// Paint fills one rendered line to width with the screen background. Every
+// inner style reset re-applies the screen colors, so nested styles and raw
+// padding never expose the terminal background between segments.
+func (s Styles) Paint(line string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	line = ansi.Truncate(line, width, "")
+	if s.screenPrefix != "" {
+		line = strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+s.screenPrefix)
+		line = strings.ReplaceAll(line, "\x1b[m", "\x1b[m"+s.screenPrefix)
+	}
+	if pad := width - lipgloss.Width(line); pad > 0 {
+		line += strings.Repeat(" ", pad)
+	}
+	if s.screenPrefix == "" {
+		return line
+	}
+	return s.screenPrefix + line + s.screenSuffix
+}
+
+// styleCodes returns the escape codes a style emits before and after its text.
+// Both are empty when the terminal profile disables color.
+func styleCodes(style lipgloss.Style) (string, string) {
+	const probe = "\x00"
+	rendered := style.Render(probe)
+	index := strings.Index(rendered, probe)
+	if index < 0 {
+		return "", ""
+	}
+	return rendered[:index], rendered[index+len(probe):]
 }

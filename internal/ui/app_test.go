@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/screens"
@@ -334,5 +336,29 @@ func TestHelpShowsActiveTabBindings(t *testing.T) {
 	}
 	if strings.Contains(view, "toggle hidden") {
 		t.Fatalf("temp help showed explorer bindings: %s", view)
+	}
+}
+
+func TestLightThemePaintsTheWholeView(t *testing.T) {
+	previous := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
+
+	model := testModel()
+	updated, _ := model.Update(screens.ThemePreview{Name: "digo-light"})
+	model = updated.(Model)
+
+	view := model.View()
+	lines := strings.Split(view, "\n")
+	if len(lines) != 24 {
+		t.Fatalf("lines = %d, want 24", len(lines))
+	}
+	for index, line := range lines {
+		if got := lipgloss.Width(line); got != 80 {
+			t.Fatalf("line %d width = %d, want 80", index, got)
+		}
+		if !strings.Contains(line, "48;2;247;249;252") {
+			t.Fatalf("line %d does not paint the light background: %q", index, line)
+		}
 	}
 }

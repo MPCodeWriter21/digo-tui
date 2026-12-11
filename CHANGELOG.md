@@ -25,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `themes/` directory. Files are validated, duplicates and unknown fields are
   rejected, and invalid files are reported without hiding the rest.
 
+### Fixed
+
+- Light themes now paint the full screen background instead of leaving the
+  terminal's dark background visible behind the text.
+- The theme picker keeps its border and rows inside small terminals and no
+  longer cuts styled row text mid-sequence.
+
 ## [1.0.0] - 2026-12-11
 
 ### Added

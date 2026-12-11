@@ -30,6 +30,9 @@ Names are case-insensitive. The palette applies the next time the UI redraws,
 so a preview needs no restart; a saved config loads the same palette at
 startup.
 
+Every line is filled with the palette background and foreground, so a light
+palette stays light even when the terminal itself uses a dark background.
+
 ## Custom palettes
 
 Put `*.toml` files in the custom theme directory. The directory is

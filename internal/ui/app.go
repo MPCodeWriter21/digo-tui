@@ -235,7 +235,7 @@ func (m Model) View() string {
 	footer := m.renderFooter()
 
 	if m.height < 6 {
-		return strings.Join([]string{header, footer}, "\n")
+		return m.paintLines([]string{header, footer})
 	}
 
 	separator := m.styles.Separator.Render(strings.Repeat("─", maxInt(1, m.width)))
@@ -249,7 +249,27 @@ func (m Model) View() string {
 		separator,
 		footer,
 	}
-	return strings.Join(parts, "\n")
+	return m.paintLines(parts)
+}
+
+// paintLines fills every row and column with the screen background. Without
+// this a light palette would still sit on the terminal's dark background.
+func (m Model) paintLines(lines []string) string {
+	flat := make([]string, 0, m.height)
+	for _, line := range lines {
+		flat = append(flat, strings.Split(line, "\n")...)
+	}
+	lines = flat
+	if len(lines) > m.height {
+		lines = lines[:m.height]
+	}
+	for len(lines) < m.height {
+		lines = append(lines, "")
+	}
+	for index := range lines {
+		lines[index] = m.styles.Paint(lines[index], m.width)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (m Model) current() screens.Screen {
@@ -487,7 +507,7 @@ func padVisible(text string, width int) string {
 }
 
 func (m Model) renderFooter() string {
-	hints := "tab/1-6 screens  ? help  q quit"
+	hints := "tab/1-7 screens  ? help  q quit"
 	if m.showHelp {
 		hints = "? / esc close help  q quit"
 	}

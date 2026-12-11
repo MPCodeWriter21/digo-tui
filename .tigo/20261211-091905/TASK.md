@@ -1,6 +1,6 @@
 # Fix light theme backgrounds and theme picker borders
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 70
 - TAGS: ui, theme, bug
 

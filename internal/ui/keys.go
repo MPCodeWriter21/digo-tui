@@ -9,7 +9,7 @@ import (
 func globalHelp(keys keymap.Map) []screens.HelpBinding {
 	return []screens.HelpBinding{
 		{Keys: screens.HelpKeys(keys, "global", "next_screen", "previous_screen"), Description: "next / previous screen"},
-		{Keys: "1-6", Description: "jump to a screen"},
+		{Keys: "1-7", Description: "jump to a screen"},
 		{Keys: screens.HelpKeys(keys, "global", "help"), Description: "open / close help"},
 		{Keys: screens.HelpKeys(keys, "global", "quit"), Description: "quit"},
 	}

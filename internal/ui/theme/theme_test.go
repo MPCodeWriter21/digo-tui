@@ -3,6 +3,10 @@ package theme
 import (
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 func TestDefaultIsRegistered(t *testing.T) {
@@ -121,5 +125,55 @@ func TestRegisterAppendsAndReplaces(t *testing.T) {
 	got, _ = Get("TEST-CUSTOM")
 	if got.Description != "replaced" {
 		t.Fatalf("replacement description = %q", got.Description)
+	}
+}
+
+func withTrueColor(t *testing.T) {
+	t.Helper()
+	previous := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
+}
+
+func TestPaintFillsTheLightBackground(t *testing.T) {
+	withTrueColor(t)
+	styles := NewStyles(Light)
+
+	painted := styles.Paint(styles.Body.Render("hello"), 12)
+	if width := lipgloss.Width(painted); width != 12 {
+		t.Fatalf("width = %d, want 12", width)
+	}
+	if !strings.Contains(painted, "48;2;247;249;252") {
+		t.Fatalf("light background was not painted: %q", painted)
+	}
+	if got := ansi.Strip(painted); got != "hello       " {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestPaintRestoresBackgroundAfterInnerResets(t *testing.T) {
+	withTrueColor(t)
+	styles := NewStyles(Light)
+
+	inner := styles.Body.Render("a") + styles.Muted.Render("b")
+	painted := styles.Paint(inner, 4)
+	if count := strings.Count(painted, "48;2;247;249;252"); count < 3 {
+		t.Fatalf("background appears %d times, want one per segment: %q", count, painted)
+	}
+	if got := ansi.Strip(painted); got != "ab  " {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestPaintTruncatesWideLines(t *testing.T) {
+	withTrueColor(t)
+	styles := NewStyles(Dark)
+
+	painted := styles.Paint(styles.Body.Render("abcdefgh"), 5)
+	if got := ansi.Strip(painted); got != "abcde" {
+		t.Fatalf("text = %q, want abcde", got)
+	}
+	if width := lipgloss.Width(painted); width != 5 {
+		t.Fatalf("width = %d, want 5", width)
 	}
 }
