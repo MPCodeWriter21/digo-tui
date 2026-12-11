@@ -142,6 +142,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = size.Height
 		return m, nil
 	}
+	if preview, ok := msg.(screens.ThemePreview); ok {
+		palette, found := theme.Get(preview.Name)
+		if !found {
+			palette = theme.Default()
+		}
+		m.styles = theme.NewStyles(palette)
+		return m, nil
+	}
 	if request, ok := msg.(screens.AnalysisRequest); ok {
 		return m.startAnalysis(request)
 	}

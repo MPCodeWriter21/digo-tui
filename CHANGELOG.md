@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Named theme registry with 13 palettes: the Digo dark and light defaults,
+  Catppuccin Mocha and Latte, Dracula, Nord, Gruvbox dark and light, Solarized
+  dark and light, Tokyo Night, Atom One Dark, and Monokai.
+- Scrollable theme picker in Settings. Moving the cursor previews the palette
+  live; enter chooses it for the form, esc cancels the preview, and only `s`
+  saves the configuration.
+- Custom palettes from `*.toml` files in `ui.theme_dir` or the user config
+  `themes/` directory. Files are validated, duplicates and unknown fields are
+  rejected, and invalid files are reported without hiding the rest.
+
 ## [1.0.0] - 2026-12-11
 
 ### Added

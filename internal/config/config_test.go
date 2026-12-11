@@ -200,6 +200,7 @@ func TestSaveRoundTrip(t *testing.T) {
 	want.Analysis.Workers = 4
 	want.Duplicates.SampleBytes = 8192
 	want.UI.ShowHidden = true
+	want.UI.ThemeDir = "~/palettes"
 
 	if err := Save(path, want); err != nil {
 		t.Fatalf("Save: %v", err)

@@ -69,3 +69,57 @@ func TestPopupDoesNotSetBackground(t *testing.T) {
 		t.Fatalf("popup sets a background: %q", rendered)
 	}
 }
+
+func TestRegistryShipsLightAndFamousPalettes(t *testing.T) {
+	names := Names()
+	required := []string{
+		"digo-dark", "digo-light", "catppuccin-mocha", "catppuccin-latte",
+		"dracula", "nord", "gruvbox-dark", "gruvbox-light",
+		"solarized-dark", "solarized-light", "tokyo-night", "one-dark", "monokai",
+	}
+	have := make(map[string]bool, len(names))
+	for _, name := range names {
+		have[name] = true
+	}
+	for _, name := range required {
+		if !have[name] {
+			t.Fatalf("missing palette %q in %v", name, names)
+		}
+	}
+	for _, palette := range List() {
+		colors := map[string]string{
+			"background": string(palette.Background), "foreground": string(palette.Foreground),
+			"accent": string(palette.Accent), "muted": string(palette.Muted),
+			"border": string(palette.Border), "selection": string(palette.Selection),
+			"selected": string(palette.Selected), "error": string(palette.Error),
+			"success": string(palette.Success), "warning": string(palette.Warning),
+		}
+		for field, value := range colors {
+			if !hexColor.MatchString(value) {
+				t.Fatalf("palette %q %s = %q is not a hex color", palette.Name, field, value)
+			}
+		}
+	}
+}
+
+func TestRegisterAppendsAndReplaces(t *testing.T) {
+	custom := Palette{
+		Name: "test-custom", Description: "test", Background: "#000000",
+		Foreground: "#ffffff", Accent: "#123456", Muted: "#777777",
+		Border: "#333333", Selection: "#222222", Selected: "#111111",
+		Error: "#ff0000", Success: "#00ff00", Warning: "#ffff00",
+	}
+	Register(custom)
+	got, ok := Get("test-custom")
+	if !ok || got.Description != "test" {
+		t.Fatalf("custom palette not registered: %+v ok=%v", got, ok)
+	}
+
+	replacement := custom
+	replacement.Description = "replaced"
+	Register(replacement)
+	got, _ = Get("TEST-CUSTOM")
+	if got.Description != "replaced" {
+		t.Fatalf("replacement description = %q", got.Description)
+	}
+}

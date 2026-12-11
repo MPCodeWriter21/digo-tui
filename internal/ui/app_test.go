@@ -74,6 +74,21 @@ func TestCustomGlobalQuit(t *testing.T) {
 	}
 }
 
+func TestThemePreviewAppliesPalette(t *testing.T) {
+	model := testModel()
+	updated, _ := model.Update(screens.ThemePreview{Name: "digo-light"})
+	model = updated.(Model)
+	if got := model.styles.Palette.Name; got != "digo-light" {
+		t.Fatalf("preview theme = %q, want digo-light", got)
+	}
+
+	updated, _ = model.Update(screens.ThemePreview{Name: "missing"})
+	model = updated.(Model)
+	if got := model.styles.Palette.Name; got != theme.Default().Name {
+		t.Fatalf("unknown preview = %q, want the default", got)
+	}
+}
+
 func TestHelpReflectsCustomKeymap(t *testing.T) {
 	keys, err := keymap.Build(map[string]map[string][]string{
 		"global":   {"help": {"f1"}},

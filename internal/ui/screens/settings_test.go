@@ -2,6 +2,7 @@ package screens
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -44,22 +45,67 @@ func runeKey(value rune) tea.KeyMsg {
 func TestSettingsCyclesThemeAndStartScreen(t *testing.T) {
 	screen, _ := settingsScreen(t)
 	screen = pressKey(t, screen, runeKey('j'))
+	screen = pressKey(t, screen, runeKey('j'))
 	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyRight})
 	if got := screen.state.form.StartScreen; got != "duplicates" {
 		t.Fatalf("start screen = %q, want duplicates", got)
 	}
 
 	screen = pressKey(t, screen, runeKey('k'))
-	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyRight})
+	screen = pressKey(t, screen, runeKey('k'))
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	if screen.state.themePicker == nil {
+		t.Fatal("enter did not open the theme picker")
+	}
+	screen = pressKey(t, screen, runeKey('j'))
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
 	if got := screen.state.form.Theme; got != "digo-light" {
 		t.Fatalf("theme = %q, want digo-light", got)
 	}
 }
 
+func TestSettingsThemePickerPreviewsWithoutCommitting(t *testing.T) {
+	screen, _ := settingsScreen(t)
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	if screen.state.themePicker == nil {
+		t.Fatal("theme picker did not open")
+	}
+	next, command := screen.Update(runeKey('j'))
+	screen = next.(SettingsScreen)
+	if command == nil {
+		t.Fatal("moving in the picker returned no preview command")
+	}
+	preview, ok := command().(ThemePreview)
+	if !ok {
+		t.Fatalf("preview command returned %T", command())
+	}
+	if preview.Name != "digo-light" {
+		t.Fatalf("preview = %q, want digo-light", preview.Name)
+	}
+	if got := screen.state.form.Theme; got != "digo-dark" {
+		t.Fatalf("preview committed the form theme: %q", got)
+	}
+
+	// Esc restores the original palette and leaves the form untouched.
+	next, command = screen.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	screen = next.(SettingsScreen)
+	if screen.state.themePicker != nil {
+		t.Fatal("esc did not close the picker")
+	}
+	restore, ok := command().(ThemePreview)
+	if !ok || restore.Name != "digo-dark" {
+		t.Fatalf("restore preview = %#v", command())
+	}
+	if got := screen.state.form.Theme; got != "digo-dark" {
+		t.Fatalf("cancelled picker changed the form: %q", got)
+	}
+}
+
 func TestSettingsTogglesAndEditsValues(t *testing.T) {
 	screen, _ := settingsScreen(t)
-	screen = pressKey(t, screen, runeKey('j'))
-	screen = pressKey(t, screen, runeKey('j'))
+	for settingFields[screen.state.cursor].Key != "ui.show_hidden" {
+		screen = pressKey(t, screen, runeKey('j'))
+	}
 	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeySpace})
 	if !screen.state.form.UI.ShowHidden {
 		t.Fatal("show hidden did not toggle")
@@ -105,7 +151,9 @@ func TestSettingsRejectsInvalidValueWithoutSaving(t *testing.T) {
 
 func TestSettingsSaveAndRevert(t *testing.T) {
 	screen, saved := settingsScreen(t)
-	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyRight})
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	screen = pressKey(t, screen, runeKey('j'))
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
 	next, command := screen.Update(runeKey('s'))
 	screen = next.(SettingsScreen)
 	if command == nil {
@@ -118,7 +166,12 @@ func TestSettingsSaveAndRevert(t *testing.T) {
 		t.Fatalf("saved %d times, want 1", len(*saved))
 	}
 
-	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyRight})
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	screen = pressKey(t, screen, runeKey('k'))
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	if got := screen.state.form.Theme; got != "digo-dark" {
+		t.Fatalf("picker choice = %q, want digo-dark", got)
+	}
 	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEsc})
 	if got := screen.state.form.Theme; got != "digo-light" {
 		t.Fatalf("revert left theme %q, want digo-light", got)
@@ -169,5 +222,44 @@ func TestSettingsShowsReadOnlyKeymap(t *testing.T) {
 	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
 	if !strings.Contains(screen.state.status, "config.toml") {
 		t.Fatalf("key hint missing the config path: %q", screen.state.status)
+	}
+}
+
+func TestSettingsEditsThemeDirectory(t *testing.T) {
+	screen, _ := settingsScreen(t)
+	screen = pressKey(t, screen, runeKey('j'))
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	for _, value := range "themes" {
+		screen = pressKey(t, screen, runeKey(value))
+	}
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	if got := screen.state.form.UI.ThemeDir; got != "themes" {
+		t.Fatalf("theme dir = %q, want themes", got)
+	}
+}
+
+func TestThemePickerScrollsLongList(t *testing.T) {
+	names := make([]string, 0, 20)
+	for index := 0; index < 20; index++ {
+		names = append(names, "theme-"+strconv.Itoa(index))
+	}
+	cfg := config.Defaults()
+	cfg.Theme = names[0]
+	screen := NewSettings(SettingsOptions{
+		Config:       cfg,
+		Path:         "config.toml",
+		Themes:       names,
+		StartScreens: []string{"explorer"},
+	}).(SettingsScreen)
+	screen = pressKey(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
+	for index := 0; index < len(names)-1; index++ {
+		screen = pressKey(t, screen, runeKey('j'))
+	}
+	view := screen.View(testStyles(), 100, 20)
+	if !strings.Contains(view, names[len(names)-1]) {
+		t.Fatalf("bottom of the list is not visible:\n%s", view)
+	}
+	if strings.Contains(view, names[0]) {
+		t.Fatalf("offscreen first theme is still rendered:\n%s", view)
 	}
 }

@@ -39,6 +39,7 @@ archives:
       - docs/KEYBINDINGS.md
       - docs/CONFIGURATION.md
       - docs/SYSTEM.md
+      - docs/THEMES.md
 
 checksum:
   name_template: checksums.txt

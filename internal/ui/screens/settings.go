@@ -9,6 +9,7 @@ import (
 
 	"github.com/MPCodeWriter21/digo-tui/internal/config"
 	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
+	"github.com/MPCodeWriter21/digo-tui/internal/ui/overlay"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
 )
 
@@ -27,6 +28,16 @@ type SettingsSaved struct {
 	Config config.Config
 }
 
+// ThemePreview asks the router to apply a palette immediately, so the theme
+// picker previews before the configuration is saved.
+type ThemePreview struct {
+	Name string
+}
+
+func previewTheme(name string) tea.Cmd {
+	return func() tea.Msg { return ThemePreview{Name: name} }
+}
+
 type settingKind int
 
 const (
@@ -35,6 +46,7 @@ const (
 	settingInt
 	settingFloat
 	settingList
+	settingText
 	settingReadOnly
 )
 
@@ -46,7 +58,8 @@ type settingField struct {
 }
 
 var settingFields = []settingField{
-	{Key: "theme", Label: "Theme", Kind: settingChoice, Hint: "left/right cycles the theme palette"},
+	{Key: "theme", Label: "Theme", Kind: settingChoice, Hint: "enter opens the theme picker with live preview"},
+	{Key: "ui.theme_dir", Label: "Theme directory", Kind: settingText, Hint: "custom palette TOML files; empty uses the user config dir/themes"},
 	{Key: "start_screen", Label: "Start screen", Kind: settingChoice, Hint: "left/right cycles the startup tab"},
 	{Key: "ui.show_hidden", Label: "Show hidden", Kind: settingBool, Hint: "space toggles hidden files in the Explorer"},
 	{Key: "ui.nerd_fonts", Label: "Nerd fonts", Kind: settingBool, Hint: "space toggles nerd font icons"},
@@ -84,6 +97,19 @@ type settingsState struct {
 	input   string
 	status  string
 	err     error
+	// previewed is the palette currently applied by the router.
+	previewed string
+	// themePicker is open while the theme list is being browsed.
+	themePicker *themePicker
+}
+
+// themePicker is a scrollable theme list. Moving the cursor previews the
+// highlighted palette; enter commits it to the form and esc restores the
+// palette that was active when the picker opened.
+type themePicker struct {
+	original string
+	cursor   int
+	offset   int
 }
 
 // Settings is the editable configuration screen.
@@ -94,13 +120,14 @@ type SettingsScreen struct {
 // NewSettings builds the settings screen.
 func NewSettings(options SettingsOptions) Screen {
 	return SettingsScreen{state: &settingsState{
-		original: options.Config,
-		form:     options.Config,
-		path:     options.Path,
-		save:     options.Save,
-		themes:   options.Themes,
-		screens:  options.StartScreens,
-		keys:     options.Keys,
+		original:  options.Config,
+		form:      options.Config,
+		path:      options.Path,
+		save:      options.Save,
+		themes:    options.Themes,
+		screens:   options.StartScreens,
+		keys:      options.Keys,
+		previewed: options.Config.Theme,
 	}}
 }
 
@@ -131,6 +158,9 @@ func (s SettingsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		return s, nil
 	}
 	state := s.state
+	if state.themePicker != nil {
+		return s.handleThemePickerKey(key)
+	}
 	if state.editing {
 		return s.handleEditKey(key)
 	}
@@ -153,6 +183,9 @@ func (s SettingsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		case settingBool:
 			state.toggle(field)
 		case settingChoice:
+			if field.Key == "theme" {
+				return s.openThemePicker()
+			}
 			state.adjust(field, 1)
 		case settingReadOnly:
 			state.status = state.keyHint()
@@ -186,7 +219,88 @@ func (s SettingsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		state.dropError()
 		state.status = "Reverted to the last saved configuration."
 	}
+	return s.syncPreview()
+}
+
+func (s SettingsScreen) openThemePicker() (Screen, tea.Cmd) {
+	state := s.state
+	if len(state.themes) == 0 {
+		state.status = "No themes are available."
+		return s, nil
+	}
+	cursor := 0
+	for index, name := range state.themes {
+		if name == state.form.Theme {
+			cursor = index
+			break
+		}
+	}
+	state.themePicker = &themePicker{original: state.previewed, cursor: cursor}
 	return s, nil
+}
+
+func (s SettingsScreen) handleThemePickerKey(key tea.KeyMsg) (Screen, tea.Cmd) {
+	state := s.state
+	picker := state.themePicker
+	total := len(state.themes)
+	switch key.String() {
+	case "esc":
+		original := picker.original
+		state.themePicker = nil
+		state.status = "Theme preview cancelled."
+		if state.previewed != original {
+			state.previewed = original
+			return s, previewTheme(original)
+		}
+		return s, nil
+	case "enter":
+		if total == 0 {
+			state.themePicker = nil
+			return s, nil
+		}
+		chosen := state.themes[picker.cursor]
+		state.form.Theme = chosen
+		state.themePicker = nil
+		state.status = fmt.Sprintf("Theme set to %s. Press s to save.", chosen)
+		return s.syncPreview()
+	case "up", "k":
+		picker.cursor--
+	case "down", "j":
+		picker.cursor++
+	case "home", "g":
+		picker.cursor = 0
+	case "end", "G":
+		picker.cursor = total - 1
+	case "pgup":
+		picker.cursor -= 8
+	case "pgdown":
+		picker.cursor += 8
+	default:
+		return s, nil
+	}
+	if picker.cursor < 0 {
+		picker.cursor = 0
+	}
+	if picker.cursor >= total {
+		picker.cursor = maxInt(0, total-1)
+	}
+	chosen := state.themes[picker.cursor]
+	if state.previewed == chosen {
+		return s, nil
+	}
+	state.previewed = chosen
+	return s, previewTheme(chosen)
+}
+
+// syncPreview emits a palette change when the form theme differs from the one
+// currently applied by the router.
+func (s SettingsScreen) syncPreview() (Screen, tea.Cmd) {
+	state := s.state
+	if state.form.Theme == state.previewed {
+		return s, nil
+	}
+	state.previewed = state.form.Theme
+	return s, previewTheme(state.form.Theme)
 }
 
 func (s SettingsScreen) handleEditKey(key tea.KeyMsg) (Screen, tea.Cmd) {
@@ -212,7 +326,7 @@ func (s SettingsScreen) handleEditKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		state.input = ""
 		state.dropError()
 		state.status = field.Label + " updated. Press s to save."
-		return s, nil
+		return s.syncPreview()
 	case "backspace":
 		if state.input != "" {
 			runes := []rune(state.input)
@@ -303,8 +417,6 @@ func (s *settingsState) toggle(field settingField) {
 
 func (s *settingsState) adjust(field settingField, delta int) {
 	switch field.Key {
-	case "theme":
-		s.form.Theme = cycleChoice(s.form.Theme, s.themes, delta)
 	case "start_screen":
 		s.form.StartScreen = cycleChoice(s.form.StartScreen, s.screens, delta)
 	case "duplicates.strategy":
@@ -354,6 +466,8 @@ func (s *settingsState) editSeed(field settingField) string {
 		return strings.Join(s.form.Duplicates.MediaTokens, ", ")
 	case "temp.patterns":
 		return strings.Join(s.form.Temp.Patterns, ", ")
+	case "ui.theme_dir":
+		return s.form.UI.ThemeDir
 	}
 	return ""
 }
@@ -395,6 +509,8 @@ func (s *settingsState) commitEdit(field settingField) error {
 		s.form.Duplicates.MediaTokens = splitList(value)
 	case "temp.patterns":
 		s.form.Temp.Patterns = splitList(value)
+	case "ui.theme_dir":
+		s.form.UI.ThemeDir = value
 	default:
 		return fmt.Errorf("%s is changed with left/right or space", field.Label)
 	}
@@ -474,6 +590,11 @@ func (s *settingsState) display(field settingField) string {
 		return onOff(s.form.UI.ShowHidden)
 	case "ui.nerd_fonts":
 		return onOff(s.form.UI.NerdFonts)
+	case "ui.theme_dir":
+		if s.form.UI.ThemeDir == "" {
+			return "(user config dir)/themes"
+		}
+		return s.form.UI.ThemeDir
 	case "analysis.max_depth":
 		if s.form.Analysis.MaxDepth == 0 {
 			return "unlimited"
@@ -546,7 +667,11 @@ func (s SettingsScreen) View(styles theme.Styles, width, height int) string {
 	if status == "" {
 		status = "Edit values, then press s to validate and save."
 	}
-	lines = append(lines, statusStyle.Render(truncatePlain(status, width)), "")
+	lines = append(lines, statusStyle.Render(truncatePlain(status, width)))
+	swatch := styles.Accent.Render("██") + styles.Success.Render("██") +
+		styles.Error.Render("██") + styles.Warning.Render("██")
+	lines = append(lines, styles.Muted.Render("Preview: ")+swatch+" "+
+		styles.Body.Render(styles.Palette.Name), "")
 
 	available := height - len(lines) - 1
 	if available < 1 {
@@ -593,7 +718,76 @@ func (s SettingsScreen) View(styles theme.Styles, width, height int) string {
 	if len(lines) > height {
 		lines = lines[:maxInt(1, height)]
 	}
-	return strings.Join(lines, "\n")
+	view := strings.Join(lines, "\n")
+	if state.themePicker != nil {
+		view = overlay.Center(view, s.renderThemePicker(styles, width, height), width, height)
+	}
+	return view
+}
+
+// renderThemePicker draws the scrollable theme list. The highlighted palette is
+// applied for preview; only enter commits it to the form.
+func (s SettingsScreen) renderThemePicker(styles theme.Styles, width, height int) string {
+	state := s.state
+	picker := state.themePicker
+	boxWidth := width - 8
+	if boxWidth > 58 {
+		boxWidth = 58
+	}
+	if boxWidth < 24 {
+		boxWidth = maxInt(16, width-2)
+	}
+	textWidth := maxInt(12, boxWidth-4)
+
+	maxRows := height - 8
+	if maxRows > 14 {
+		maxRows = 14
+	}
+	if maxRows < 3 {
+		maxRows = 3
+	}
+	if maxRows > len(state.themes) {
+		maxRows = len(state.themes)
+	}
+	if picker.cursor < picker.offset {
+		picker.offset = picker.cursor
+	}
+	if picker.cursor >= picker.offset+maxRows {
+		picker.offset = picker.cursor - maxRows + 1
+	}
+	end := picker.offset + maxRows
+	if end > len(state.themes) {
+		end = len(state.themes)
+	}
+
+	lines := []string{
+		styles.Title.Render(truncatePlain("Themes", textWidth)),
+		styles.Muted.Render(truncatePlain("Preview applies immediately. enter chooses, esc cancels.", textWidth)),
+		"",
+	}
+	for index := picker.offset; index < end; index++ {
+		name := state.themes[index]
+		description := ""
+		if palette, ok := theme.Get(name); ok {
+			description = palette.Description
+		}
+		prefix := styles.Muted.Render("  ")
+		style := styles.Body
+		if index == picker.cursor {
+			prefix = styles.Accent.Render("› ")
+			style = styles.Accent
+		}
+		row := name
+		if description != "" {
+			row += "  " + styles.Muted.Render(truncatePlain(description, maxInt(8, textWidth-len(name)-4)))
+		}
+		lines = append(lines, prefix+style.Render(truncatePlain(row, maxInt(8, textWidth-2))))
+	}
+	lines = append(lines,
+		"",
+		styles.Muted.Render(truncatePlain("j/k scroll  g/G first/last  enter choose  esc cancel", textWidth)),
+	)
+	return styles.Popup.Width(boxWidth).Render(strings.Join(lines, "\n"))
 }
 
 func (s *settingsState) ensureVisible(height int) {

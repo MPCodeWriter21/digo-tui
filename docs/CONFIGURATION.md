@@ -24,6 +24,7 @@ project-local file wins over the user file.
 | `start_screen` | string | `"explorer"` | Tab opened at startup: `explorer`, `duplicates`, `temp`, `stats`, `settings`, `system`. |
 | `ui.show_hidden` | bool | `false` | Show hidden files in listings. |
 | `ui.nerd_fonts` | bool | `true` | Render nerd font icons for entries. Set to `false` on terminals without a patched font. |
+| `ui.theme_dir` | string | user config `themes/` | Directory of custom palette TOML files. See [THEMES.md](THEMES.md). |
 | `analysis.max_depth` | int | `0` | Directory recursion limit; `0` means unlimited. |
 | `analysis.workers` | int | `0` | Scan concurrency; `0` means one worker per CPU. |
 | `duplicates.strategy` | string | `"size-samples"` | `size-samples`, `full-hash`, `full-bytes`, `name`, `media-name`, or `media-name-fuzzy`. |
@@ -59,6 +60,7 @@ start_screen = "explorer"
 [ui]
 show_hidden = false
 nerd_fonts = true
+theme_dir = "~/palettes"
 
 [analysis]
 max_depth = 0

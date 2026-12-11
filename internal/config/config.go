@@ -85,6 +85,9 @@ type Config struct {
 type UIConfig struct {
 	ShowHidden bool `toml:"show_hidden"`
 	NerdFonts  bool `toml:"nerd_fonts"`
+	// ThemeDir holds custom palette TOML files. Empty uses the user config
+	// directory's themes/ subdirectory.
+	ThemeDir string `toml:"theme_dir,omitempty"`
 }
 
 // AnalysisConfig holds scanner defaults.

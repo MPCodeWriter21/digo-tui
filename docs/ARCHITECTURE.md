@@ -87,9 +87,15 @@ description and roadmap. Replacing a placeholder means returning a real
 ## Theme registry
 
 `internal/ui/theme` keeps an ordered slice of `Palette` values. `Default`,
-`Get`, `List`, and `Names` are the only entry points; styles are rebuilt from a
-palette with `NewStyles`. Adding a named theme is appending a palette and, when
-the settings screen is ready, exposing it in the theme picker.
+`Get`, `List`, and `Names` are the only lookup entry points; styles are rebuilt
+from a palette with `NewStyles`. `Register` appends a palette or replaces one
+with the same name. `LoadDir` reads custom `*.toml` palettes, skips invalid
+files with a per-file error, and the app registers them before resolving the
+configured theme.
+
+The Settings theme picker previews by sending a `screens.ThemePreview` message;
+the router rebuilds its styles without touching the configuration. Only `s`
+writes the form, so browsing themes never saves.
 
 ## Configuration
 

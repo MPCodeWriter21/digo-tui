@@ -58,6 +58,9 @@ and even function as a file explorer.
 - **Configurable keymap** — rebind the global router and every screen action
   from `[keys]` TOML tables. Startup rejects invalid names and conflicts, and
   the help popup shows the effective keys.
+- **Named themes** — 13 built-in palettes (Digo dark/light, Catppuccin,
+  Dracula, Nord, Gruvbox, Solarized, Tokyo Night, One Dark, Monokai) with a
+  scrollable live-preview picker and custom palette files.
 - **File info panel** — metadata, MIME and format sniffing, archive and
   executable detection, image dimensions, audio tags, video details, and
   on-demand SHA-256, with asynchronous probes.
@@ -114,7 +117,8 @@ shows the shortcuts for the active tab. See
 
 Digo looks for `--config`, then `.digo.toml` in the start directory, then the
 user config directory. The schema, defaults, and precedence are documented in
-[docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+[docs/CONFIGURATION.md](docs/CONFIGURATION.md). Theme names and custom palette
+files are documented in [docs/THEMES.md](docs/THEMES.md).
 
 ```toml
 start_screen = "explorer"
@@ -149,6 +153,7 @@ extensions = ["tmp"]
 - [x] Deep file info panel
 - [x] Full hardware inventory screen
 - [x] User-configurable keymap per screen
+- [x] Named themes with a live-preview picker and custom palettes
 - [x] Trash-safe deletion on all platforms
 - [ ] v1.0.0 release binaries (GoReleaser)
 

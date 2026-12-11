@@ -5,6 +5,7 @@ package app
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -56,6 +57,23 @@ func Run(opts Options) error {
 	}
 
 	notices := make([]string, 0, 2)
+	themesDir := strings.TrimSpace(cfg.UI.ThemeDir)
+	if themesDir == "" {
+		if dir, err := platform.UserConfigDir(config.AppDirName); err == nil {
+			themesDir = filepath.Join(dir, "themes")
+		}
+	} else if expanded, err := platform.ExpandPath(themesDir); err != nil {
+		notices = append(notices, fmt.Sprintf("custom theme directory %q: %v", themesDir, err))
+	} else {
+		themesDir = expanded
+	}
+	if palettes, problems := theme.LoadDir(themesDir); len(palettes) > 0 || len(problems) > 0 {
+		theme.Register(palettes...)
+		for _, problem := range problems {
+			notices = append(notices, problem.Error())
+		}
+	}
+
 	palette, ok := theme.Get(cfg.Theme)
 	if !ok {
 		palette = theme.Default()

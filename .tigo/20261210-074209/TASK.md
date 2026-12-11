@@ -1,6 +1,6 @@
 # Add multiple named themes
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 30
 - TAGS: enhancement, ui
 

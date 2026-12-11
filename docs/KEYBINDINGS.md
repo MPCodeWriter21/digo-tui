@@ -156,7 +156,7 @@ entry switches to that tab and starts the scan immediately.
 | --- | --- |
 | `j` / `k` | Move down / up |
 | `g` / `G` | First / last field |
-| `enter` | Edit a value, cycle a choice, or toggle a boolean |
+| `enter` | Edit a value, open the theme picker, cycle a choice, or toggle a boolean |
 | `space` | Toggle a boolean |
 | `left` / `right` | Cycle a choice or adjust a number |
 | `s` | Validate and save to the loaded config file |
@@ -165,6 +165,22 @@ entry switches to that tab and starts the scan immediately.
 
 The `Keybindings` row is read-only. It reports how many actions are overridden
 and points at the loaded config file; see [Custom keybindings](#custom-keybindings).
+
+### Theme picker
+
+The picker opens on the `Theme` row. Moving the cursor previews the palette
+immediately without saving; `enter` chooses it for the form, `esc` cancels and
+restores the previous palette, and `s` still saves.
+
+| Key | Action |
+| --- | --- |
+| `j` / `k` | Preview next / previous theme |
+| `g` / `G` | First / last theme |
+| `pgup` / `pgdown` | Scroll a page |
+| `enter` | Choose the highlighted theme |
+| `esc` | Cancel the preview |
+
+See [THEMES.md](THEMES.md) for the palette list and the custom theme format.
 
 ## Create, rename, and paste prompts
 
