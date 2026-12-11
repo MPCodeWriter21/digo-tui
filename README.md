@@ -67,8 +67,6 @@ and even function as a file explorer.
 
 ## Installation
 
-> Binaries will be published with the v1.0.0 release.
-
 **With Go (1.27+):**
 
 ```bash
@@ -165,7 +163,7 @@ make ci      # format check, vet, test, build
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the package layout and the
-screen router.
+screen router, and [docs/RELEASE.md](docs/RELEASE.md) for the release steps.
 
 ## Contributing
 

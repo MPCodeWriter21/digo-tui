@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-11
+
 ### Added
 
+- GoReleaser configuration and a tag-triggered release workflow. Builds cover
+  Linux, macOS, and Windows on amd64 and arm64, with SHA-256 checksums,
+  archives that include the README, license, changelog, and key docs, and
+  version, commit, and build date injected with `-ldflags`.
 - Project skeleton: Go module, `cmd/digo` entry point, and the `internal/`
   package layout.
 - TUI shell with a top tab bar for Explorer, Duplicates, Temp files,
@@ -165,4 +171,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The help popup no longer paints a different background behind shortcut
   descriptions.
 
-[Unreleased]: https://github.com/MPCodeWriter21/digo-tui/compare/master...HEAD
+[Unreleased]: https://github.com/MPCodeWriter21/digo-tui/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/MPCodeWriter21/digo-tui/releases/tag/v1.0.0
