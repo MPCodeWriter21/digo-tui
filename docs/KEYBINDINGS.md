@@ -9,7 +9,7 @@ shortcuts. Press `?` or `esc` to close it.
 | Key | Action |
 | --- | --- |
 | `tab` / `shift+tab` | Next / previous screen |
-| `1`-`5` | Jump to Explorer, Duplicates, Temp files, Statistics, or Settings |
+| `1`-`6` | Jump to Explorer, Duplicates, Temp files, Statistics, Settings, or System |
 | `?` / `esc` | Open / close help |
 | `q` / `ctrl+c` | Quit |
 
@@ -173,6 +173,19 @@ files screen.
 | `h` | Compute SHA-256 for the focused file |
 | `esc` / `i` | Close the panel |
 
+## System
+
+| Key | Action |
+| --- | --- |
+| `r` | Refresh the hardware inventory |
+| `j` / `k` | Scroll down / up |
+| `g` / `G` | Jump to the top / bottom |
+| `pgup` / `pgdown` | Scroll by ten lines |
+
+Collection runs in the background. Sections that the platform cannot report
+show a note; see [SYSTEM.md](SYSTEM.md) for the per-platform fields.
+
 ## Statistics and Settings
 
-Statistics and Settings keep their own shortcut lists. See the tables above.
+The Statistics, Settings, and System tabs keep their own shortcut lists in the
+tables above.

@@ -27,6 +27,7 @@ type Options struct {
 	Temp        screens.TempOptions
 	Stats       screens.StatsOptions
 	Settings    screens.SettingsOptions
+	System      screens.SystemOptions
 }
 
 // Model is the root Bubble Tea model. It owns the tab catalogue and the
@@ -92,6 +93,8 @@ func New(opts Options) Model {
 			model.screens[descriptor.ID] = screens.NewStats(statsOptions)
 		case screens.Settings:
 			model.screens[descriptor.ID] = screens.NewSettings(opts.Settings)
+		case screens.System:
+			model.screens[descriptor.ID] = screens.NewSystem(opts.System)
 		default:
 			model.screens[descriptor.ID] = screens.NewPlaceholder(descriptor)
 		}
@@ -450,7 +453,7 @@ func padVisible(text string, width int) string {
 }
 
 func (m Model) renderFooter() string {
-	hints := "tab/1-5 screens  ? help  q quit"
+	hints := "tab/1-6 screens  ? help  q quit"
 	if m.showHelp {
 		hints = "? / esc close help  q quit"
 	}

@@ -18,6 +18,7 @@ const (
 	Temp       ID = "temp"
 	Stats      ID = "stats"
 	Settings   ID = "settings"
+	System     ID = "system"
 )
 
 // Descriptor describes a screen in the tab catalogue.
@@ -97,6 +98,17 @@ var catalog = []Descriptor{
 			"Duplicate strategies, media options, sample and minimum sizes",
 			"Scan workers, depth, temp patterns, and trash behaviour",
 			"Save, defaults reset, and revert with inline validation",
+		},
+	},
+	{
+		ID:          System,
+		Title:       "System",
+		Description: "Read-only hardware and disk inventory.",
+		Roadmap: []string{
+			"Host, CPU, memory, GPU, disk, and network details",
+			"Platform-specific fields with graceful fallbacks",
+			"Asynchronous collection and refresh",
+			"Temperatures and SMART health when exposed without extra privileges",
 		},
 	},
 }

@@ -37,6 +37,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   duration, video codecs and dimensions, and an on-demand SHA-256. Probes are
   pure Go, run asynchronously, and stale results are discarded when the
   selection moves.
+- Hardware inventory tab (key `6`). It reports the host, CPU, memory, GPUs,
+  mounted and logical disks, and network interfaces. Collection runs
+  asynchronously with a refresh action, and sections degrade independently on
+  platforms that do not expose a field. Linux reads sysfs and `/proc`; macOS
+  uses sysctl, `df`, and `system_profiler`; Windows uses one PowerShell/WMI
+  call. Temperatures and SMART health are shown only when exposed without
+  extra privileges.
 - Explorer file operations: rename the focused entry, create folders and empty
   files, copy, cut, and paste whole files and directory trees. Paste reports
   collisions and supports abort, skip, auto-suffix, and explicitly confirmed

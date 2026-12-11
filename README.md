@@ -59,7 +59,8 @@ and even function as a file explorer.
   executable detection, image dimensions, audio tags, video details, and
   on-demand SHA-256, with asynchronous probes.
 - **Hardware inventory** — host, CPU, memory, GPUs, disks and volumes, and
-  network interfaces.
+  network interfaces, with temperatures and SMART health when the OS exposes
+  them without extra privileges.
 - **Safe deletion** — files go to the OS trash (Recycle Bin on Windows,
   Finder trash on macOS, freedesktop trash on Linux); permanent deletion is
   opt-in and always confirmed.
@@ -99,7 +100,7 @@ digo --version           # print the build stamp
 | Key | Action |
 | --- | --- |
 | `tab` / `shift+tab` | next / previous screen |
-| `1`–`5` | jump to a screen |
+| `1`–`6` | jump to a screen |
 | `?` / `esc` | open / close the floating help popup |
 | `q` / `ctrl+c` | quit |
 
@@ -145,7 +146,7 @@ extensions = ["tmp"]
 - [x] Config file (TOML) + settings screen
 - [x] Batch rename and move with pattern rules
 - [x] Deep file info panel
-- [ ] Full hardware inventory screen
+- [x] Full hardware inventory screen
 - [x] Trash-safe deletion on all platforms
 - [ ] v1.0.0 release binaries (GoReleaser)
 

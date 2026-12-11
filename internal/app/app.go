@@ -147,6 +147,7 @@ func Run(opts Options) error {
 			Themes:       theme.Names(),
 			StartScreens: screenIDs(),
 		},
+		System: screens.SystemOptions{},
 	})
 
 	program := tea.NewProgram(model, tea.WithAltScreen())

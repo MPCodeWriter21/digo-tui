@@ -21,7 +21,7 @@ project-local file wins over the user file.
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `theme` | string | `"digo-dark"` | Named palette. Unknown names fall back to the default with a warning. |
-| `start_screen` | string | `"explorer"` | Tab opened at startup: `explorer`, `duplicates`, `temp`, `stats`, `settings`. |
+| `start_screen` | string | `"explorer"` | Tab opened at startup: `explorer`, `duplicates`, `temp`, `stats`, `settings`, `system`. |
 | `ui.show_hidden` | bool | `false` | Show hidden files in listings. |
 | `ui.nerd_fonts` | bool | `true` | Render nerd font icons for entries. Set to `false` on terminals without a patched font. |
 | `analysis.max_depth` | int | `0` | Directory recursion limit; `0` means unlimited. |

@@ -1,6 +1,6 @@
 # Implement full hardware inventory screen
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 45
 - TAGS: v1, system, info
 

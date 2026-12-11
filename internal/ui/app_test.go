@@ -46,6 +46,15 @@ func TestNewUnknownScreenFallsBack(t *testing.T) {
 	}
 }
 
+func TestSystemTabShortcut(t *testing.T) {
+	model := testModel()
+	updated, _ := model.Update(runeMessage('6'))
+	model = updated.(Model)
+	if got := model.activeID(); got != screens.System {
+		t.Fatalf("key 6 active = %q", got)
+	}
+}
+
 func TestTabCyclingWraps(t *testing.T) {
 	model := testModel()
 
@@ -63,7 +72,7 @@ func TestTabCyclingWraps(t *testing.T) {
 
 	updated, _ = model.Update(keyMessage(tea.KeyShiftTab))
 	model = updated.(Model)
-	if got := model.activeID(); got != screens.Settings {
+	if got := model.activeID(); got != screens.System {
 		t.Fatalf("wrap backwards active = %q", got)
 	}
 
