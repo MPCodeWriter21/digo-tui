@@ -119,8 +119,12 @@ const (
 	StatusConflict ChangeStatus = "conflict"
 	// StatusSkip means a conflict is skipped by the chosen policy.
 	StatusSkip ChangeStatus = "skip"
-	// StatusInvalid means the generated name is not allowed.
+	// StatusInvalid means the generated name or destination is not allowed.
 	StatusInvalid ChangeStatus = "invalid"
+	// StatusUnmatched means no move rule matched the entry.
+	StatusUnmatched ChangeStatus = "unmatched"
+	// StatusOverwrite means the destination is replaced after confirmation.
+	StatusOverwrite ChangeStatus = "overwrite"
 )
 
 // Change is one planned rename.

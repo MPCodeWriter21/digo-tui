@@ -46,9 +46,9 @@ and even function as a file explorer.
   whole-tree and current-directory scopes.
 - **Filters** — include/exclude rules by glob, extension, size, and age,
   applied before *and* after analysis.
-- **Batch rename** — regex or literal transforms, prefix and suffix rules,
-  sequential numbering, an old/new preview, collision policies, and session
-  undo. Ordered batch moves with destination templates are planned.
+- **Batch rename and move** — regex or literal rename transforms, prefix and
+  suffix rules, sequential numbering, ordered move rules with destination
+  templates, previews, collision policies, and session undo.
 - **Settings screen** — edit theme, start screen, scan depth and workers,
   duplicate and media options, temp patterns, filters, and trash behaviour.
   Saves validate first and write to the loaded TOML file.
@@ -139,7 +139,7 @@ extensions = ["tmp"]
 - [x] Nerd font icons with a config toggle
 - [x] File-type percentages
 - [x] Config file (TOML) + settings screen
-- [ ] Batch rename and move with pattern rules
+- [x] Batch rename and move with pattern rules
 - [ ] Deep file info panel
 - [ ] Full hardware inventory screen
 - [x] Trash-safe deletion on all platforms

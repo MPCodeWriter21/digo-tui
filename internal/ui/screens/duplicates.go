@@ -105,7 +105,9 @@ type duplicateState struct {
 	deleting  bool
 
 	rename     *renameDialog
+	moveBox    *moveDialog
 	lastRename *batch.Result
+	lastMove   *batch.MoveResult
 }
 
 // DuplicateFinder is the duplicate-finder screen.
@@ -144,7 +146,7 @@ func (d DuplicateFinder) Bindings() []HelpBinding {
 		{Keys: "A / esc", Description: "all / clear"},
 		{Keys: "J / K", Description: "next / prev"},
 		{Keys: "o", Description: "reveal"},
-		{Keys: "n / u", Description: "batch rename / undo last rename"},
+		{Keys: "n / v / u", Description: "batch rename / move / undo last batch"},
 		{Keys: "d / delete", Description: "delete selected"},
 	}
 }
@@ -162,7 +164,7 @@ func (d DuplicateFinder) CapturesTextInput() bool {
 	if d.state == nil {
 		return false
 	}
-	return d.state.minDialog != nil || d.state.dialog != nil || d.state.rename != nil
+	return d.state.minDialog != nil || d.state.dialog != nil || d.state.rename != nil || d.state.moveBox != nil
 }
 
 // Update implements Screen.
@@ -237,6 +239,16 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		}
 		return d, nil
 	}
+	if state.moveBox != nil {
+		switch state.moveBox.handleKey(key) {
+		case renameActionCancel:
+			state.moveBox = nil
+			state.status = "Batch move cancelled."
+		case renameActionApplied:
+			return d.finishMove()
+		}
+		return d, nil
+	}
 
 	switch key.String() {
 	case "enter", "s":
@@ -292,6 +304,8 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return d.openDeleteDialog()
 	case "n":
 		return d.openRenameDialog()
+	case "v":
+		return d.openMoveDialog()
 	case "u":
 		return d.undoRename()
 	case "m", "min":
@@ -385,10 +399,55 @@ func (d DuplicateFinder) finishRename() (Screen, tea.Cmd) {
 	return d, d.startScan()
 }
 
+func (d DuplicateFinder) openMoveDialog() (Screen, tea.Cmd) {
+	state := d.state
+	paths := state.selectedPaths()
+	if len(paths) == 0 {
+		paths = state.focusedPaths()
+	}
+	if len(paths) == 0 {
+		state.status = "Select items with space before moving."
+		return d, nil
+	}
+	state.moveBox = newMoveDialog(state.options.Root, paths)
+	return d, nil
+}
+
+func (d DuplicateFinder) finishMove() (Screen, tea.Cmd) {
+	state := d.state
+	dialog := state.moveBox
+	state.moveBox = nil
+	if dialog == nil {
+		return d, nil
+	}
+	if len(dialog.result.Done) > 0 {
+		result := dialog.result
+		state.lastMove = &result
+		state.lastRename = nil
+		state.selected = make(map[string]struct{})
+	}
+	state.err = dialog.applyErr
+	if len(dialog.result.Done) == 0 {
+		state.status = dialog.status
+		return d, nil
+	}
+	return d, d.startScan()
+}
+
 func (d DuplicateFinder) undoRename() (Screen, tea.Cmd) {
 	state := d.state
+	if state.lastMove != nil && len(state.lastMove.Done) > 0 {
+		if err := state.lastMove.Undo(); err != nil {
+			state.err = err
+			return d, d.startScan()
+		}
+		state.lastMove = nil
+		state.err = nil
+		state.selected = make(map[string]struct{})
+		return d, d.startScan()
+	}
 	if state.lastRename == nil || len(state.lastRename.Done) == 0 {
-		state.status = "No batch rename to undo."
+		state.status = "No batch operation to undo."
 		return d, nil
 	}
 	if err := state.lastRename.Undo(); err != nil {
@@ -1053,6 +1112,9 @@ func (d DuplicateFinder) View(styles theme.Styles, width, height int) string {
 	}
 	if state.rename != nil {
 		view = overlay.Center(view, state.rename.view(styles, width, height), width, height)
+	}
+	if state.moveBox != nil {
+		view = overlay.Center(view, state.moveBox.view(styles, width, height), width, height)
 	}
 	return view
 }

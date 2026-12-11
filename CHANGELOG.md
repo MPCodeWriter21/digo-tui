@@ -31,6 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   conflicts and invalid names; abort, skip, and auto-suffix policies never
   overwrite silently. `u` undoes the last successful or partial run for the
   rest of the session.
+- Batch move with ordered glob or regex rules and destination templates.
+  The first matching rule wins; the preview groups changes by rule and lists
+  unmatched entries. Rules can be added, removed, and reordered in the popup.
+  Abort, skip, auto-suffix, and explicitly confirmed overwrite policies cover
+  collisions. Cross-device moves copy, verify, and then delete the source; `u`
+  restores the completed moves.
 - Editable Settings screen with theme and start-screen choices, scan depth and
   worker limits, duplicate and media options, temp patterns, trash behaviour,
   save validation that stays in the UI, defaults reset, and revert. Saving

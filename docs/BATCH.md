@@ -50,4 +50,46 @@ can be undone as well; entries that were never renamed are unaffected.
 
 ## Move
 
-Batch move is tracked as a separate task.
+Press `v` in the Explorer, Duplicates, or Temp files screen to open the Batch
+move popup for the marked entries or the focused file or group.
+
+### Rules
+
+Rules are ordered. The first rule that matches wins. A glob rule without a
+slash matches the file name; a glob with a slash matches the path relative to
+the scan root. A regex rule tries the relative path first, then the file name.
+Rule patterns follow the same doublestar syntax as filters.
+
+Each rule carries a destination template. A template that ends with `/` keeps
+the original name inside that directory; any other template is the full
+destination path. Relative destinations start at the scan root; destinations
+outside the root are refused.
+
+| Token | Value |
+| --- | --- |
+| `${name}` / `${stem}` | Base name without the extension |
+| `${base}` | Full base name |
+| `${ext}` | Extension with the leading dot |
+| `${rel}` | Source path relative to the root |
+| `${dir}` | Relative directory of the source |
+| `${1}` … | Regex capture group |
+| `${date}` | Modification date as `YYYY-MM-DD` |
+| `${year}` / `${month}` / `${day}` | Modification date fields |
+
+A rule with `mkdir` creates missing destination directories. Without it, a
+missing destination directory makes the change invalid.
+
+### Preview and collisions
+
+The preview groups changes by rule and shows the final destination. Entries
+that no rule matched stay in place and are listed under `Unmatched`.
+
+Collision policies are `abort`, `skip`, `auto-suffix`, and `overwrite`.
+`overwrite` needs a second `m` press, and the popup counts the affected files
+before it runs. Destinations shared by selected entries are always refused, so
+two sources never land on one path by accident.
+
+`m` applies the plan. After a successful or partial move the screen reloads,
+and `u` moves the completed entries back for the rest of the session. A
+cross-device move falls back to a copy, verifies the copied tree, and only then
+removes the source.

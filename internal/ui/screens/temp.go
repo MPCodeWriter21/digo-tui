@@ -72,7 +72,9 @@ type tempState struct {
 	deleting bool
 
 	rename     *renameDialog
+	moveBox    *moveDialog
 	lastRename *batch.Result
+	lastMove   *batch.MoveResult
 }
 
 // TempFinder is the temp and useless-file finder screen.
@@ -107,7 +109,7 @@ func (t TempFinder) Bindings() []HelpBinding {
 		{Keys: "A / esc", Description: "all / clear"},
 		{Keys: "J / K", Description: "next / prev"},
 		{Keys: "o", Description: "reveal"},
-		{Keys: "n / u", Description: "batch rename / undo last rename"},
+		{Keys: "n / v / u", Description: "batch rename / move / undo last batch"},
 		{Keys: "d / delete", Description: "delete selected"},
 	}
 }
@@ -121,7 +123,7 @@ func (t TempFinder) Analyze(root string) (Screen, tea.Cmd) {
 
 // CapturesTextInput reports whether the delete dialog is open.
 func (t TempFinder) CapturesTextInput() bool {
-	return t.state != nil && (t.state.dialog != nil || t.state.rename != nil)
+	return t.state != nil && (t.state.dialog != nil || t.state.rename != nil || t.state.moveBox != nil)
 }
 
 // Update implements Screen.
@@ -200,6 +202,16 @@ func (t TempFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		}
 		return t, nil
 	}
+	if state.moveBox != nil {
+		switch state.moveBox.handleKey(key) {
+		case renameActionCancel:
+			state.moveBox = nil
+			state.status = "Batch move cancelled."
+		case renameActionApplied:
+			return t.finishMove()
+		}
+		return t, nil
+	}
 
 	switch key.String() {
 	case "enter", "s":
@@ -245,6 +257,8 @@ func (t TempFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return t.openDeleteDialog()
 	case "n":
 		return t.openRenameDialog()
+	case "v":
+		return t.openMoveDialog()
 	case "u":
 		return t.undoRename()
 	}
@@ -485,10 +499,55 @@ func (t TempFinder) finishRename() (Screen, tea.Cmd) {
 	return t, t.startScan()
 }
 
+func (t TempFinder) openMoveDialog() (Screen, tea.Cmd) {
+	state := t.state
+	paths := state.selectedPaths()
+	if len(paths) == 0 {
+		paths = state.focusedPaths()
+	}
+	if len(paths) == 0 {
+		state.status = "Select items with space before moving."
+		return t, nil
+	}
+	state.moveBox = newMoveDialog(state.options.Root, paths)
+	return t, nil
+}
+
+func (t TempFinder) finishMove() (Screen, tea.Cmd) {
+	state := t.state
+	dialog := state.moveBox
+	state.moveBox = nil
+	if dialog == nil {
+		return t, nil
+	}
+	if len(dialog.result.Done) > 0 {
+		result := dialog.result
+		state.lastMove = &result
+		state.lastRename = nil
+		state.selected = make(map[string]struct{})
+	}
+	state.err = dialog.applyErr
+	if len(dialog.result.Done) == 0 {
+		state.status = dialog.status
+		return t, nil
+	}
+	return t, t.startScan()
+}
+
 func (t TempFinder) undoRename() (Screen, tea.Cmd) {
 	state := t.state
+	if state.lastMove != nil && len(state.lastMove.Done) > 0 {
+		if err := state.lastMove.Undo(); err != nil {
+			state.err = err
+			return t, t.startScan()
+		}
+		state.lastMove = nil
+		state.err = nil
+		state.selected = make(map[string]struct{})
+		return t, t.startScan()
+	}
 	if state.lastRename == nil || len(state.lastRename.Done) == 0 {
-		state.status = "No batch rename to undo."
+		state.status = "No batch operation to undo."
 		return t, nil
 	}
 	if err := state.lastRename.Undo(); err != nil {
@@ -748,6 +807,9 @@ func (t TempFinder) View(styles theme.Styles, width, height int) string {
 	}
 	if state.rename != nil {
 		view = overlay.Center(view, state.rename.view(styles, width, height), width, height)
+	}
+	if state.moveBox != nil {
+		view = overlay.Center(view, state.moveBox.view(styles, width, height), width, height)
 	}
 	return view
 }
