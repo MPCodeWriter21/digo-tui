@@ -28,13 +28,17 @@ project-local file wins over the user file.
 | `analysis.max_depth` | int | `0` | Directory recursion limit; `0` means unlimited. |
 | `analysis.workers` | int | `0` | Scan concurrency; `0` means one worker per CPU. |
 | `analysis.overview_top` | int | `10` | Rows shown for file types, largest files, and special directories in the Overview. `0` uses 10. |
-| `duplicates.strategy` | string | `"size-samples"` | `size-samples`, `full-hash`, `full-bytes`, `name`, `media-name`, or `media-name-fuzzy`. |
+| `duplicates.strategy` | string | `"size-samples"` | `size-samples`, `full-hash`, `full-bytes`, `name`, `media-name`, or `media-name-fuzzy`. Ignored when `duplicates.rules` is set. |
 | `duplicates.sample_bytes` | int | `4096` | Bytes sampled from the start and end of a file. |
 | `duplicates.min_size` | int | `4096` | Files smaller than this are skipped by the walker and never compared. |
 | `duplicates.fuzzy_threshold` | float | `0.85` | Minimum normalized-title similarity for `media-name-fuzzy`, between `0` and `1`. |
 | `duplicates.media_fuzzy` | bool | `false` | Treat `media-name` as `media-name-fuzzy`. |
 | `duplicates.cross_extension` | bool | `true` | Group media titles across container extensions. `false` requires the same extension. |
 | `duplicates.media_tokens` | string list | `[]` | Extra release tags removed when normalizing media titles. |
+| `duplicates.rules` | array of groups | `[]` | Composable duplicate rules. Each group holds an array of clauses; clauses inside a group are AND-ed, groups are OR-ed. Empty falls back to `duplicates.strategy`. |
+| `duplicates.rules[].clauses[].type` | string | required | Clause type: `size`, `size-samples`, `full-hash`, `full-bytes`, `name`, `media-name`, or `media-name-fuzzy`. A type may appear once per group. |
+| `duplicates.rules[].clauses[].sample_bytes` | int | `0` | Sample size for a `size-samples` clause. Zero uses `duplicates.sample_bytes`. |
+| `duplicates.rules[].clauses[].fuzzy_threshold` | float | `0` | Similarity for a `media-name-fuzzy` clause, between `0` and `1`. Zero uses `duplicates.fuzzy_threshold`. |
 | `filters.case_insensitive` | bool | `false` | Match rule globs and extensions without case. Always on for Windows. |
 | `filters.includes` | rule list | `[]` | Only entries matching at least one rule are emitted. Empty keeps everything. |
 | `filters.excludes` | rule list | `[]` | Matching entries are hidden; matching directories are pruned. |
@@ -79,6 +83,20 @@ media_fuzzy = false
 cross_extension = true
 media_tokens = ["my-release-group"]
 
+# Optional: composable rules replace `strategy`. A group needs every clause;
+# any group may match. Here a file group is either the same name and size or
+# byte-identical.
+[[duplicates.rules]]
+[[duplicates.rules.clauses]]
+type = "size"
+
+[[duplicates.rules.clauses]]
+type = "name"
+
+[[duplicates.rules]]
+[[duplicates.rules.clauses]]
+type = "full-bytes"
+
 [filters]
 case_insensitive = false
 
@@ -115,7 +133,9 @@ analysis = ["w"]
   `media-name-fuzzy` when titles contain typos or extra words. Fuzzy groups are
   never selected automatically.
 - Invalid values owned by config (`duplicates.strategy`, negative numbers,
-  empty strings) stop startup with a clear error.
+  empty strings) stop startup with a clear error. Duplicate rules are checked
+  too: every group needs a clause, every clause type must be known, and a type
+  may not repeat inside one group.
 - Saves are atomic. The current saver writes the typed document, so comments
   in a hand-edited file are not preserved.
 - The Settings screen edits these values in place. `s` validates and saves to
@@ -131,5 +151,7 @@ analysis = ["w"]
   `ctrl+c` always quits. The Settings screen shows the keymap as read-only with
   the config path, and `?` shows the effective bindings.
 - The Duplicates screen saves `duplicates.min_size` immediately when you press
-  `m` and apply a value. The write targets the config file the app loaded
-  (`WritePath`), creating it when it does not exist.
+  `m` and apply a value. The same write targets the config file the app loaded
+  (`WritePath`), creating it when it does not exist. Its rule editor (`R`)
+  validates and saves `duplicates.rules` before it starts a scan. The Settings
+  screen shows the persisted rules read-only.

@@ -96,6 +96,10 @@ func Run(opts Options) error {
 	if duplicateStrategy == analyzer.DuplicateByMediaName && cfg.Duplicates.MediaFuzzy {
 		duplicateStrategy = analyzer.DuplicateByMediaNameFuzzy
 	}
+	duplicateRules, err := buildDuplicateRules(cfg.Duplicates, duplicateStrategy)
+	if err != nil {
+		return fmt.Errorf("invalid duplicate rules: %w", err)
+	}
 	filterSet, err := cfg.Filters.Build()
 	if err != nil {
 		return fmt.Errorf("invalid filters: %w", err)
@@ -119,6 +123,11 @@ func Run(opts Options) error {
 		next.UI.ShowHidden = showHidden
 		return saveConfig(next)
 	}
+	saveRules := func(rules analyzer.DuplicateRules) error {
+		next := savedConfig
+		next.Duplicates.Rules = configRuleGroups(rules)
+		return saveConfig(next)
+	}
 
 	model := ui.New(ui.Options{
 		StartPath:   startPath,
@@ -139,6 +148,7 @@ func Run(opts Options) error {
 			Workers:                   cfg.Analysis.Workers,
 			Filters:                   filterSet,
 			TopN:                      cfg.Analysis.OverviewTop,
+			Rules:                     duplicateRules,
 			Strategy:                  duplicateStrategy,
 			SampleSize:                cfg.Duplicates.SampleBytes,
 			MinSize:                   cfg.Duplicates.MinSize,
@@ -166,6 +176,7 @@ func Run(opts Options) error {
 		},
 		Duplicates: screens.DuplicateOptions{
 			Root:                      startPath,
+			Rules:                     duplicateRules,
 			Strategy:                  duplicateStrategy,
 			SampleSize:                cfg.Duplicates.SampleBytes,
 			MinSize:                   cfg.Duplicates.MinSize,
@@ -177,6 +188,7 @@ func Run(opts Options) error {
 			MediaRequireSameExtension: !cfg.Duplicates.CrossExtension,
 			Filters:                   filterSet,
 			SaveMinSize:               saveMinSize,
+			SaveRules:                 saveRules,
 		},
 		Settings: screens.SettingsOptions{
 			Config:       cfg,
@@ -203,4 +215,49 @@ func screenIDs() []string {
 		names = append(names, string(descriptor.ID))
 	}
 	return names
+}
+
+// buildDuplicateRules converts the persisted rule groups. An empty rule list
+// falls back to the legacy strategy value.
+func buildDuplicateRules(cfg config.DuplicateConfig, strategy analyzer.DuplicateStrategy) (analyzer.DuplicateRules, error) {
+	if len(cfg.Rules) == 0 {
+		return analyzer.LegacyDuplicateRules(strategy, cfg.SampleBytes, cfg.FuzzyThreshold), nil
+	}
+	rules := analyzer.DuplicateRules{Groups: make([]analyzer.DuplicateRuleGroup, 0, len(cfg.Rules))}
+	for _, group := range cfg.Rules {
+		converted := analyzer.DuplicateRuleGroup{Clauses: make([]analyzer.DuplicateClause, 0, len(group.Clauses))}
+		for _, clause := range group.Clauses {
+			kind, err := analyzer.ParseClauseType(clause.Type)
+			if err != nil {
+				return analyzer.DuplicateRules{}, err
+			}
+			converted.Clauses = append(converted.Clauses, analyzer.DuplicateClause{
+				Type:           kind,
+				SampleSize:     clause.SampleBytes,
+				FuzzyThreshold: clause.FuzzyThreshold,
+			})
+		}
+		rules.Groups = append(rules.Groups, converted)
+	}
+	if err := rules.Validate(); err != nil {
+		return analyzer.DuplicateRules{}, err
+	}
+	return rules, nil
+}
+
+// configRuleGroups converts analyzer rules back to the persisted TOML shape.
+func configRuleGroups(rules analyzer.DuplicateRules) []config.RuleGroup {
+	groups := make([]config.RuleGroup, 0, len(rules.Groups))
+	for _, group := range rules.Groups {
+		clauses := make([]config.RuleClause, 0, len(group.Clauses))
+		for _, clause := range group.Clauses {
+			clauses = append(clauses, config.RuleClause{
+				Type:           string(clause.Type),
+				SampleBytes:    clause.SampleSize,
+				FuzzyThreshold: clause.FuzzyThreshold,
+			})
+		}
+		groups = append(groups, config.RuleGroup{Clauses: clauses})
+	}
+	return groups
 }

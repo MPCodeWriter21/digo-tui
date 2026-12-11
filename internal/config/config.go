@@ -114,6 +114,35 @@ type DuplicateConfig struct {
 	CrossExtension bool `toml:"cross_extension"`
 	// MediaTokens extends the built-in media release-tag dictionary.
 	MediaTokens []string `toml:"media_tokens,omitempty"`
+	// Rules replaces Strategy when it holds at least one group. Groups are
+	// OR-ed; clauses inside one group are AND-ed.
+	Rules []RuleGroup `toml:"rules,omitempty"`
+}
+
+// RuleGroup is a conjunction of duplicate clauses.
+type RuleGroup struct {
+	Clauses []RuleClause `toml:"clauses"`
+}
+
+// RuleClause is one duplicate matching criterion.
+type RuleClause struct {
+	Type string `toml:"type"`
+	// SampleBytes is used by size-samples. Zero uses duplicates.sample_bytes.
+	SampleBytes int64 `toml:"sample_bytes,omitempty"`
+	// FuzzyThreshold is used by media-name-fuzzy. Zero uses
+	// duplicates.fuzzy_threshold.
+	FuzzyThreshold float64 `toml:"fuzzy_threshold,omitempty"`
+}
+
+// validRuleClauseType reports whether a persisted clause type is known.
+func validRuleClauseType(value string) bool {
+	switch value {
+	case "size", "size-samples", "full-hash", "full-bytes", "name",
+		"media-name", "media-name-fuzzy":
+		return true
+	default:
+		return false
+	}
 }
 
 // FilterConfig holds include and exclude rules applied before and after
@@ -208,6 +237,34 @@ func (c Config) Validate() error {
 	}
 	if c.Duplicates.FuzzyThreshold < 0 || c.Duplicates.FuzzyThreshold > 1 {
 		problems = append(problems, errors.New("duplicates.fuzzy_threshold must be between 0 and 1"))
+	}
+	for groupIndex, group := range c.Duplicates.Rules {
+		if len(group.Clauses) == 0 {
+			problems = append(problems, fmt.Errorf("duplicates.rules[%d] must contain at least one clause", groupIndex))
+			continue
+		}
+		seen := make(map[string]struct{}, len(group.Clauses))
+		for clauseIndex, clause := range group.Clauses {
+			kind := strings.ToLower(strings.TrimSpace(clause.Type))
+			if !validRuleClauseType(kind) {
+				problems = append(problems, fmt.Errorf(
+					"duplicates.rules[%d].clauses[%d].type %q is not a known clause", groupIndex, clauseIndex, clause.Type))
+				continue
+			}
+			if _, ok := seen[kind]; ok {
+				problems = append(problems, fmt.Errorf(
+					"duplicates.rules[%d] repeats clause %q", groupIndex, kind))
+			}
+			seen[kind] = struct{}{}
+			if clause.SampleBytes < 0 {
+				problems = append(problems, fmt.Errorf(
+					"duplicates.rules[%d].clauses[%d].sample_bytes must be zero or greater", groupIndex, clauseIndex))
+			}
+			if clause.FuzzyThreshold < 0 || clause.FuzzyThreshold > 1 {
+				problems = append(problems, fmt.Errorf(
+					"duplicates.rules[%d].clauses[%d].fuzzy_threshold must be between 0 and 1", groupIndex, clauseIndex))
+			}
+		}
 	}
 	for _, pattern := range c.Temp.Patterns {
 		trimmed := strings.TrimSpace(pattern)

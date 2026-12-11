@@ -68,6 +68,7 @@ var settingFields = []settingField{
 	{Key: "analysis.workers", Label: "Scan workers", Kind: settingInt, Hint: "0 means one per CPU; left/right adjust by one"},
 	{Key: "analysis.overview_top", Label: "Overview rows", Kind: settingInt, Hint: "file types, largest files, and special directories listed"},
 	{Key: "duplicates.strategy", Label: "Duplicate strategy", Kind: settingChoice, Hint: "left/right cycles the matching strategy"},
+	{Key: "duplicates.rules", Label: "Duplicate rules", Kind: settingReadOnly, Hint: "read-only here; press R in the Duplicates tab to edit and run rules"},
 	{Key: "duplicates.sample_bytes", Label: "Sample bytes", Kind: settingInt, Hint: "bytes sampled per end; enter accepts suffixes"},
 	{Key: "duplicates.min_size", Label: "Minimum size", Kind: settingInt, Hint: "smaller files are skipped; enter accepts suffixes"},
 	{Key: "duplicates.media_fuzzy", Label: "Media fuzzy", Kind: settingBool, Hint: "space enables similar-title matching for media-name"},
@@ -624,6 +625,11 @@ func (s *settingsState) display(field settingField) string {
 		return strconv.Itoa(s.form.Analysis.OverviewTop)
 	case "duplicates.strategy":
 		return string(s.form.Duplicates.Strategy)
+	case "duplicates.rules":
+		if label := configRulesLabel(s.form.Duplicates.Rules); label != "" {
+			return label
+		}
+		return "strategy: " + string(s.form.Duplicates.Strategy)
 	case "duplicates.sample_bytes":
 		return fmt.Sprintf("%s (%d bytes)", humanBytes(s.form.Duplicates.SampleBytes), s.form.Duplicates.SampleBytes)
 	case "duplicates.min_size":
@@ -658,6 +664,22 @@ func (s *settingsState) keyHint() string {
 		path = "the configuration file"
 	}
 	return "Read-only. Edit the [keys] tables in " + path + " and restart."
+}
+
+// configRulesLabel renders persisted rule groups as AND/OR clusters.
+func configRulesLabel(groups []config.RuleGroup) string {
+	parts := make([]string, 0, len(groups))
+	for _, group := range groups {
+		clauses := make([]string, 0, len(group.Clauses))
+		for _, clause := range group.Clauses {
+			clauses = append(clauses, clause.Type)
+		}
+		if len(clauses) == 0 {
+			continue
+		}
+		parts = append(parts, strings.Join(clauses, " AND "))
+	}
+	return strings.Join(parts, " OR ")
 }
 
 func listLabel(items []string) string {

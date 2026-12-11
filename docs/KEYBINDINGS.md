@@ -49,7 +49,7 @@ Action names by screen:
 | `global` | `next_screen`, `previous_screen`, `help`, `quit` |
 | `explorer` | `move_down`, `move_up`, `first`, `last`, `open`, `enter_dir`, `parent`, `select`, `select_all`, `invert`, `clear`, `filter`, `find_name`, `find_content`, `jump`, `sizes`, `copy_path`, `copy_selected`, `reveal`, `analysis`, `overview`, `delete`, `rename`, `move`, `undo`, `rename_file`, `new_folder`, `new_file`, `edit`, `info`, `copy_files`, `cut_files`, `paste`, `history_back`, `history_forward`, `home`, `hidden`, `sort`, `reverse`, `refresh`, `extend_up`, `extend_down`, `extend_home`, `extend_end` |
 | `overview` | `scan`, `cancel`, `refresh`, `activate`, `move_down`, `move_up`, `first`, `last` |
-| `duplicates` | `scan`, `cancel`, `min_size`, `move_down`, `move_up`, `first`, `last`, `select`, `select_all`, `clear`, `copy_path`, `copy_selected`, `reveal`, `info`, `next_group`, `previous_group`, `delete`, `rename`, `move`, `undo` |
+| `duplicates` | `scan`, `cancel`, `min_size`, `rules`, `move_down`, `move_up`, `first`, `last`, `select`, `select_all`, `clear`, `copy_path`, `copy_selected`, `reveal`, `info`, `next_group`, `previous_group`, `delete`, `rename`, `move`, `undo` |
 | `temp` | `scan`, `cancel`, `move_down`, `move_up`, `first`, `last`, `select`, `select_all`, `clear`, `copy_path`, `copy_selected`, `reveal`, `info`, `next_group`, `previous_group`, `delete`, `rename`, `move`, `undo` |
 | `stats` | `scan`, `cancel`, `toggle_tree`, `sort_by`, `move_down`, `move_up`, `first`, `last` |
 | `settings` | `move_down`, `move_up`, `first`, `last`, `activate`, `toggle`, `decrease`, `increase`, `save`, `defaults`, `revert` |
@@ -127,6 +127,7 @@ info panel. See [OVERVIEW.md](OVERVIEW.md).
 | `enter` / `s` | Start a duplicate scan |
 | `c` | Cancel a running scan |
 | `m` | Set the minimum file size |
+| `R` | Open the duplicate rule editor |
 | `j` / `k` | Move down / up |
 | `g` / `G` | First / last row |
 | `space` | Select a file or group |
@@ -137,6 +138,20 @@ info panel. See [OVERVIEW.md](OVERVIEW.md).
 | `n` / `v` | Batch rename / move selected files, or the focused group |
 | `u` | Undo the last batch rename or move |
 | `d` / `delete` | Delete selected files |
+
+The rule editor keys are fixed:
+
+| Key | Action |
+| --- | --- |
+| `j` / `k` | Move between clauses |
+| `a` / `A` | Add a clause to the current group / add a group |
+| `x` / `delete` | Remove the selected clause or an empty group |
+| `h` / `l` | Cycle the clause type backwards / forwards |
+| `o` | Toggle AND/OR: split the clause into a new group or merge it into the previous one |
+| `enter` | Edit the clause parameter (`sample_bytes` or `fuzzy_threshold`) |
+| `s` | Validate, save the rules, and start a scan |
+| `r` | Reset the editor to the active rules |
+| `esc` | Close without changes |
 
 ## Statistics
 

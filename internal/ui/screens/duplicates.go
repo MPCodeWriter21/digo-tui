@@ -27,7 +27,9 @@ import (
 
 // DuplicateOptions configure the Duplicates screen.
 type DuplicateOptions struct {
-	Root       string
+	Root string
+	// Rules overrides Strategy when it holds at least one group.
+	Rules      analyzer.DuplicateRules
 	Strategy   analyzer.DuplicateStrategy
 	SampleSize int64
 	MinSize    int64
@@ -47,6 +49,9 @@ type DuplicateOptions struct {
 	// SaveMinSize persists a new minimum size. Nil keeps the change for the
 	// current session only.
 	SaveMinSize func(int64) error
+	// SaveRules persists an edited rule set. Nil keeps the change for the
+	// current session only.
+	SaveRules func(analyzer.DuplicateRules) error
 }
 
 type duplicateEvent struct {
@@ -104,6 +109,7 @@ type duplicateState struct {
 
 	dialog    *deleteDialog
 	minDialog *minSizeDialog
+	rules     *ruleEditor
 	deleting  bool
 
 	rename     *renameDialog
@@ -152,6 +158,7 @@ func (d DuplicateFinder) Bindings() []HelpBinding {
 		{Keys: HelpKeys(keys, "duplicates", "reveal", "info"), Description: "reveal / file info"},
 		{Keys: HelpKeys(keys, "duplicates", "rename", "move", "undo"), Description: "batch rename / move / undo last batch"},
 		{Keys: HelpKeys(keys, "duplicates", "delete"), Description: "delete selected"},
+		{Keys: HelpKeys(keys, "duplicates", "rules"), Description: "edit duplicate rules"},
 	}
 }
 
@@ -167,6 +174,9 @@ func (d DuplicateFinder) Analyze(root string) (Screen, tea.Cmd) {
 func (d DuplicateFinder) CapturesTextInput() bool {
 	if d.state == nil {
 		return false
+	}
+	if d.state.rules != nil && d.state.rules.edit != nil {
+		return true
 	}
 	return d.state.minDialog != nil || d.state.dialog != nil || d.state.rename != nil || d.state.moveBox != nil
 }
@@ -238,6 +248,10 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	if state.deleting {
 		state.status = "Deletion is in progress..."
 		return d, nil
+	}
+	if state.rules != nil {
+		screen, command, _ := d.handleRulesKey(key)
+		return screen, command
 	}
 	if state.info != nil {
 		switch key.String() {
@@ -351,6 +365,9 @@ func (d DuplicateFinder) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 			return d, nil
 		}
 		state.minDialog = &minSizeDialog{input: strconv.FormatInt(state.options.MinSize, 10)}
+		return d, nil
+	case "R", "rules":
+		state.rules = newRuleEditor(state.options)
 		return d, nil
 	}
 	return d, nil
@@ -744,6 +761,7 @@ func (d DuplicateFinder) startScan() tea.Cmd {
 		defer close(done)
 		result, err := analyzer.FindDuplicates(ctx, analyzer.DuplicateOptions{
 			Root:                      options.Root,
+			Rules:                     options.Rules,
 			Strategy:                  options.Strategy,
 			SampleSize:                options.SampleSize,
 			MinSize:                   options.MinSize,
@@ -1114,13 +1132,16 @@ func flattenGroups(result analyzer.DuplicateResult) []duplicateRow {
 func (d DuplicateFinder) View(styles theme.Styles, width, height int) string {
 	width = clampWidth(width)
 	state := d.state
+	if state.rules != nil {
+		return d.renderRulesEditor(styles, width, height)
+	}
 	if state.minDialog != nil {
 		return d.renderMinSizeDialog(styles, width, height)
 	}
 
 	lines := []string{
 		styles.Title.Render("Duplicate finder"),
-		styles.Muted.Render(truncatePlain(fmt.Sprintf("Path: %s  Strategy: %s  Min: %s", state.options.Root, state.options.Strategy, humanBytes(state.options.MinSize)), width)),
+		styles.Muted.Render(truncatePlain(fmt.Sprintf("Path: %s  Rules: %s  Min: %s", state.options.Root, state.ruleLabel(), humanBytes(state.options.MinSize)), width)),
 	}
 	statusStyle := styles.Body
 	if state.err != nil {
@@ -1390,12 +1411,20 @@ func indeterminateBar(frame, width int) string {
 	return "[" + string(cells) + "]"
 }
 
+// ruleLabel names the active matcher for the header and status lines.
+func (s *duplicateState) ruleLabel() string {
+	if !s.options.Rules.Empty() {
+		return s.options.Rules.String()
+	}
+	return string(s.options.Strategy)
+}
+
 func (s *duplicateState) footerText() string {
 	if s.deleting {
 		return "Deletion in progress..."
 	}
 	selected, bytes := s.selectionTotals()
-	hints := "enter/s scan  j/k move  space select  y copy  J/K group  o reveal  d delete"
+	hints := "enter/s scan  j/k move  space select  y copy  J/K group  o reveal  d delete  R rules"
 	if len(s.rows) > 0 {
 		hints += fmt.Sprintf("  selected: %d (%s)", selected, humanBytes(bytes))
 	}

@@ -166,6 +166,21 @@ func TestValidate(t *testing.T) {
 		{name: "negative min size", mutate: func(c *Config) { c.Duplicates.MinSize = -1 }, want: "min_size"},
 		{name: "negative fuzzy threshold", mutate: func(c *Config) { c.Duplicates.FuzzyThreshold = -0.1 }, want: "fuzzy_threshold"},
 		{name: "fuzzy threshold above one", mutate: func(c *Config) { c.Duplicates.FuzzyThreshold = 1.1 }, want: "fuzzy_threshold"},
+		{name: "empty rule group", mutate: func(c *Config) {
+			c.Duplicates.Rules = []RuleGroup{{}}
+		}, want: "at least one clause"},
+		{name: "unknown rule clause", mutate: func(c *Config) {
+			c.Duplicates.Rules = []RuleGroup{{Clauses: []RuleClause{{Type: "magic"}}}}
+		}, want: "not a known clause"},
+		{name: "duplicate rule clause", mutate: func(c *Config) {
+			c.Duplicates.Rules = []RuleGroup{{Clauses: []RuleClause{{Type: "size"}, {Type: "size"}}}}
+		}, want: "repeats clause"},
+		{name: "negative rule sample", mutate: func(c *Config) {
+			c.Duplicates.Rules = []RuleGroup{{Clauses: []RuleClause{{Type: "size-samples", SampleBytes: -1}}}}
+		}, want: "sample_bytes"},
+		{name: "bad rule fuzzy", mutate: func(c *Config) {
+			c.Duplicates.Rules = []RuleGroup{{Clauses: []RuleClause{{Type: "media-name-fuzzy", FuzzyThreshold: 2}}}}
+		}, want: "fuzzy_threshold"},
 		{name: "invalid temp pattern", mutate: func(c *Config) { c.Temp.Patterns = []string{"["} }, want: "temp.patterns"},
 		{name: "empty temp pattern", mutate: func(c *Config) { c.Temp.Patterns = []string{" "} }, want: "temp.patterns"},
 		{name: "unknown keymap screen", mutate: func(c *Config) {
@@ -378,5 +393,69 @@ func TestValidateRejectsBadFilters(t *testing.T) {
 	cfg.Filters.Excludes = []FilterRule{{Pattern: "["}}
 	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "filters.exclude") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestLoadDuplicateRules(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	writeTempFile(t, path, `
+[duplicates]
+strategy = "size-samples"
+
+[[duplicates.rules]]
+[[duplicates.rules.clauses]]
+type = "size"
+
+[[duplicates.rules.clauses]]
+type = "name"
+
+[[duplicates.rules]]
+[[duplicates.rules.clauses]]
+type = "media-name-fuzzy"
+fuzzy_threshold = 0.7
+`)
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(cfg.Duplicates.Rules) != 2 {
+		t.Fatalf("rule groups = %d, want 2", len(cfg.Duplicates.Rules))
+	}
+	first := cfg.Duplicates.Rules[0].Clauses
+	if len(first) != 2 || first[0].Type != "size" || first[1].Type != "name" {
+		t.Fatalf("first group = %+v", first)
+	}
+	second := cfg.Duplicates.Rules[1].Clauses
+	if len(second) != 1 || second[0].FuzzyThreshold != 0.7 {
+		t.Fatalf("second group = %+v", second)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+}
+
+func TestSaveRoundTripsDuplicateRules(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	cfg := Defaults()
+	cfg.Duplicates.Rules = []RuleGroup{
+		{Clauses: []RuleClause{{Type: "size"}, {Type: "name"}}},
+		{Clauses: []RuleClause{{Type: "size-samples", SampleBytes: 2048}}},
+	}
+	if err := Save(path, cfg); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(got.Duplicates.Rules) != 2 {
+		t.Fatalf("rule groups = %d, want 2", len(got.Duplicates.Rules))
+	}
+	if got.Duplicates.Rules[1].Clauses[0].SampleBytes != 2048 {
+		t.Fatalf("sample bytes = %d", got.Duplicates.Rules[1].Clauses[0].SampleBytes)
+	}
+	if err := got.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
 	}
 }

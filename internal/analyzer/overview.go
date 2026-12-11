@@ -96,6 +96,7 @@ type OverviewOptions struct {
 
 	TopN int
 
+	Rules                     DuplicateRules
 	Strategy                  DuplicateStrategy
 	SampleSize                int64
 	MinSize                   int64
@@ -174,6 +175,7 @@ func AnalyzeOverview(ctx context.Context, opts OverviewOptions) (OverviewResult,
 		defer wg.Done()
 		dupResult, dupErr = FindDuplicates(scanCtx, DuplicateOptions{
 			Root:                      opts.Root,
+			Rules:                     opts.Rules,
 			Strategy:                  opts.Strategy,
 			SampleSize:                opts.SampleSize,
 			MinSize:                   opts.MinSize,
@@ -234,7 +236,11 @@ func AnalyzeOverview(ctx context.Context, opts OverviewOptions) (OverviewResult,
 	result.EmptyFiles = walkStats.EmptyFiles
 	result.EmptyDirs = walkStats.EmptyDirs
 	result.BrokenLinks = walkStats.BrokenLinks
-	result.Duplicates = summariseDuplicates(dupResult, opts.Strategy)
+	label := string(opts.Strategy)
+	if !opts.Rules.Empty() {
+		label = opts.Rules.String()
+	}
+	result.Duplicates = summariseDuplicates(dupResult, label)
 	result.Temp = summariseTemp(tempResult)
 
 	if err := ctx.Err(); err != nil {
@@ -388,8 +394,8 @@ func sortOverviewFiles(items []OverviewFile) {
 	})
 }
 
-func summariseDuplicates(result DuplicateResult, strategy DuplicateStrategy) OverviewDuplicate {
-	summary := OverviewDuplicate{Strategy: string(strategy), Bytes: result.Bytes}
+func summariseDuplicates(result DuplicateResult, strategy string) OverviewDuplicate {
+	summary := OverviewDuplicate{Strategy: strategy, Bytes: result.Bytes}
 	groups := make([]DuplicateGroup, 0, len(result.Groups)+len(result.FuzzyGroups))
 	groups = append(groups, result.Groups...)
 	groups = append(groups, result.FuzzyGroups...)

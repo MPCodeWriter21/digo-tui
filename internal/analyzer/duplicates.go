@@ -95,8 +95,11 @@ type DuplicateProgress struct {
 
 // DuplicateOptions configure a duplicate scan.
 type DuplicateOptions struct {
-	Root       string
-	Strategy   DuplicateStrategy
+	Root     string
+	Strategy DuplicateStrategy
+	// Rules overrides Strategy when it contains at least one group. Groups are
+	// OR-ed and the clauses inside one group are AND-ed.
+	Rules      DuplicateRules
 	SampleSize int64
 	MinSize    int64
 	MaxDepth   int
@@ -173,8 +176,15 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
-	if !opts.Strategy.Valid() {
-		return result, fmt.Errorf("unknown duplicate strategy %q", opts.Strategy)
+	rules := opts.Rules
+	if rules.Empty() {
+		if !opts.Strategy.Valid() {
+			return result, fmt.Errorf("unknown duplicate strategy %q", opts.Strategy)
+		}
+		rules = LegacyDuplicateRules(opts.Strategy, opts.SampleSize, opts.FuzzyThreshold)
+	}
+	if err := rules.Validate(); err != nil {
+		return result, err
 	}
 	if opts.MinSize < 0 {
 		return result, errors.New("minimum size must be zero or greater")
@@ -187,11 +197,6 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 	}
 	if opts.FuzzyThreshold < 0 || opts.FuzzyThreshold > 1 {
 		return result, errors.New("fuzzy threshold must be between 0 and 1")
-	}
-
-	sampleSize := opts.SampleSize
-	if sampleSize == 0 {
-		sampleSize = defaultDuplicateSampleSize
 	}
 
 	workers := opts.Workers
@@ -279,45 +284,11 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 	})
 	reporter.force()
 
-	var (
-		buckets     map[string][]int
-		normalizer  *MediaNormalizer
-		fuzzyGroups []DuplicateGroup
-		probeErrs   []PathError
-		probeErr    error
-	)
-	mediaStrategy := opts.Strategy == DuplicateByMediaName || opts.Strategy == DuplicateByMediaNameFuzzy
-	switch opts.Strategy {
-	case DuplicateByName:
-		buckets = bucketByName(candidates)
-	case DuplicateByMediaName, DuplicateByMediaNameFuzzy:
-		normalizer = NewMediaNormalizer(opts.MediaTokens)
-		buckets = bucketByMediaName(candidates, normalizer, !opts.MediaRequireSameExtension)
-	case DuplicateByFullBytes:
-		buckets, probeErrs, probeErr = bucketByBytes(ctx, candidates, workers, reporter)
-	default:
-		buckets, probeErrs, probeErr = bucketByDigest(ctx, candidates, opts.Strategy, sampleSize, workers, reporter)
-	}
-
-	result.Errors = append(result.Errors, probeErrs...)
-	if mediaStrategy {
-		for _, candidate := range candidates {
-			reporter.processed(candidate.entry.Path, candidate.entry.Size)
-		}
-		threshold := 0.0
-		if opts.Strategy == DuplicateByMediaNameFuzzy {
-			threshold = opts.FuzzyThreshold
-			if threshold == 0 {
-				threshold = DefaultFuzzyThreshold
-			}
-		}
-		result.Groups, fuzzyGroups = buildMediaGroups(candidates, buckets, normalizer, threshold)
-		if opts.Strategy == DuplicateByMediaNameFuzzy {
-			result.FuzzyGroups = fuzzyGroups
-		}
-	} else {
-		result.Groups = buildDuplicateGroups(candidates, buckets)
-	}
+	engine := newRuleEngine(ctx, candidates, workers, reporter, opts)
+	groups, fuzzyGroups, ruleErrs, ruleErr := engine.run(rules)
+	result.Groups = groups
+	result.FuzzyGroups = fuzzyGroups
+	result.Errors = append(result.Errors, ruleErrs...)
 	reporter.update(func(progress *DuplicateProgress) {
 		progress.Phase = DuplicateDone
 		progress.Groups = len(result.Groups)
@@ -325,8 +296,8 @@ func FindDuplicates(ctx context.Context, opts DuplicateOptions) (DuplicateResult
 	})
 	reporter.force()
 
-	if probeErr != nil {
-		return result, probeErr
+	if ruleErr != nil {
+		return result, ruleErr
 	}
 	if err := ctx.Err(); err != nil {
 		return result, err
@@ -397,33 +368,6 @@ func uniqueCandidates(
 	return unique, ctx.Err()
 }
 
-func bucketByName(candidates []duplicateCandidate) map[string][]int {
-	buckets := make(map[string][]int)
-	for index, candidate := range candidates {
-		name := candidate.entry.Name
-		if osCaseInsensitive() {
-			name = strings.ToLower(name)
-		}
-		key := name + "\x00" + strconv.FormatInt(candidate.entry.Size, 10)
-		buckets[key] = append(buckets[key], index)
-	}
-	return buckets
-}
-
-// bucketByMediaName groups media candidates by media class and normalized
-// title. Files outside a known media container are ignored.
-func bucketByMediaName(candidates []duplicateCandidate, normalizer *MediaNormalizer, crossExtension bool) map[string][]int {
-	buckets := make(map[string][]int)
-	for index, candidate := range candidates {
-		key, ok := mediaBucketKey(candidate.entry.Name, normalizer, crossExtension)
-		if !ok {
-			continue
-		}
-		buckets[key] = append(buckets[key], index)
-	}
-	return buckets
-}
-
 func mediaBucketKey(name string, normalizer *MediaNormalizer, crossExtension bool) (string, bool) {
 	normalized := normalizeMediaName(normalizer, name)
 	if normalized.class == MediaNone || normalized.title == "" {
@@ -440,49 +384,6 @@ func mediaBucketKey(name string, normalizer *MediaNormalizer, crossExtension boo
 // and, when threshold is greater than zero, fuzzy groups of similar titles.
 // Exact groups keep every file; fuzzy grouping only considers files whose
 // exact bucket has a single member.
-func buildMediaGroups(
-	candidates []duplicateCandidate,
-	buckets map[string][]int,
-	normalizer *MediaNormalizer,
-	threshold float64,
-) ([]DuplicateGroup, []DuplicateGroup) {
-	exact := make([]DuplicateGroup, 0, len(buckets))
-	inExact := make(map[int]struct{}, len(candidates))
-	for _, indices := range buckets {
-		if len(indices) < 2 {
-			continue
-		}
-		for _, index := range indices {
-			inExact[index] = struct{}{}
-		}
-		exact = append(exact, newMediaGroup(candidates, indices, 1))
-	}
-	sortGroups(exact)
-
-	if threshold <= 0 {
-		return exact, nil
-	}
-
-	remaining := make([]int, 0, len(candidates))
-	for index, candidate := range candidates {
-		if _, ok := inExact[index]; ok {
-			continue
-		}
-		normalized := normalizeMediaName(normalizer, candidate.entry.Name)
-		if normalized.class == MediaNone || len([]rune(normalized.title)) < 3 {
-			continue
-		}
-		remaining = append(remaining, index)
-	}
-
-	fuzzy := fuzzyMediaGroups(candidates, remaining, normalizer, threshold)
-	sortGroups(fuzzy)
-	return exact, fuzzy
-}
-
-// fuzzyMediaGroups clusters candidates whose normalized titles are at least
-// threshold similar. A candidate joins the first cluster with a similar
-// representative and the same media class.
 func fuzzyMediaGroups(
 	candidates []duplicateCandidate,
 	indices []int,
@@ -600,45 +501,6 @@ func sortGroups(groups []DuplicateGroup) {
 	})
 }
 
-func bucketByDigest(
-	ctx context.Context,
-	candidates []duplicateCandidate,
-	strategy DuplicateStrategy,
-	sampleSize int64,
-	workers int,
-	reporter *duplicateReporter,
-) (map[string][]int, []PathError, error) {
-	digests := make([]string, len(candidates))
-
-	var (
-		errMu sync.Mutex
-		errs  []PathError
-	)
-
-	parallelFor(ctx, workers, len(candidates), func(index int) {
-		entry := candidates[index].entry
-		digest, err := digestFor(entry.Path, entry.Size, strategy, sampleSize)
-		if err != nil {
-			errMu.Lock()
-			errs = append(errs, PathError{Op: "hash", Path: entry.Path, Err: err})
-			errMu.Unlock()
-		} else {
-			digests[index] = digest
-		}
-		reporter.processed(entry.Path, entry.Size)
-	})
-
-	buckets := make(map[string][]int)
-	for index, digest := range digests {
-		if digest == "" {
-			continue
-		}
-		key := strconv.FormatInt(candidates[index].entry.Size, 10) + ":" + digest
-		buckets[key] = append(buckets[key], index)
-	}
-	return buckets, errs, ctx.Err()
-}
-
 func digestFor(path string, size int64, strategy DuplicateStrategy, sampleSize int64) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -672,76 +534,6 @@ func digestFor(path string, size int64, strategy DuplicateStrategy, sampleSize i
 		return "", fmt.Errorf("strategy %q does not use digests", strategy)
 	}
 	return hex.EncodeToString(hasher.Sum(nil)), nil
-}
-
-func bucketByBytes(
-	ctx context.Context,
-	candidates []duplicateCandidate,
-	workers int,
-	reporter *duplicateReporter,
-) (map[string][]int, []PathError, error) {
-	sizeGroups := make(map[int64][]int)
-	for index, candidate := range candidates {
-		sizeGroups[candidate.entry.Size] = append(sizeGroups[candidate.entry.Size], index)
-	}
-
-	sizes := make([]int64, 0, len(sizeGroups))
-	for size := range sizeGroups {
-		sizes = append(sizes, size)
-	}
-	sort.Slice(sizes, func(i, j int) bool { return sizes[i] < sizes[j] })
-
-	var (
-		mu      sync.Mutex
-		buckets = make(map[string][]int)
-		errs    []PathError
-	)
-
-	parallelFor(ctx, workers, len(sizes), func(groupIndex int) {
-		size := sizes[groupIndex]
-		indices := sizeGroups[size]
-
-		var (
-			classes  [][]int
-			classErr []PathError
-		)
-		for _, index := range indices {
-			if ctx.Err() != nil {
-				break
-			}
-			placed := false
-			for classIndex := range classes {
-				representative := classes[classIndex][0]
-				same, err := sameContents(candidates[representative].entry.Path, candidates[index].entry.Path)
-				if err != nil {
-					classErr = append(classErr, PathError{Op: "compare", Path: candidates[index].entry.Path, Err: err})
-					placed = true
-					break
-				}
-				if same {
-					classes[classIndex] = append(classes[classIndex], index)
-					placed = true
-					break
-				}
-			}
-			if !placed {
-				classes = append(classes, []int{index})
-			}
-			reporter.processed(candidates[index].entry.Path, candidates[index].entry.Size)
-		}
-
-		mu.Lock()
-		errs = append(errs, classErr...)
-		for _, class := range classes {
-			if len(class) < 2 {
-				continue
-			}
-			buckets[strconv.FormatInt(size, 10)+":"+strconv.Itoa(class[0])] = class
-		}
-		mu.Unlock()
-	})
-
-	return buckets, errs, ctx.Err()
 }
 
 func sameContents(left, right string) (bool, error) {
@@ -778,45 +570,6 @@ func sameContents(left, right string) (bool, error) {
 			return false, rightErr
 		}
 	}
-}
-
-func buildDuplicateGroups(candidates []duplicateCandidate, buckets map[string][]int) []DuplicateGroup {
-	groups := make([]DuplicateGroup, 0, len(buckets))
-	for _, indices := range buckets {
-		if len(indices) < 2 {
-			continue
-		}
-		files := make([]DuplicateFile, 0, len(indices))
-		var size int64
-		for _, index := range indices {
-			entry := candidates[index].entry
-			size = entry.Size
-			files = append(files, DuplicateFile{
-				Path:    entry.Path,
-				RelPath: entry.RelPath,
-				Name:    entry.Name,
-				Size:    entry.Size,
-				ModTime: entry.ModTime,
-			})
-		}
-		sort.Slice(files, func(i, j int) bool { return files[i].RelPath < files[j].RelPath })
-		groups = append(groups, DuplicateGroup{
-			Size:   size,
-			Files:  files,
-			Wasted: size * int64(len(files)-1),
-		})
-	}
-
-	sort.Slice(groups, func(i, j int) bool {
-		if groups[i].Wasted != groups[j].Wasted {
-			return groups[i].Wasted > groups[j].Wasted
-		}
-		if groups[i].Size != groups[j].Size {
-			return groups[i].Size > groups[j].Size
-		}
-		return groups[i].Files[0].RelPath < groups[j].Files[0].RelPath
-	})
-	return groups
 }
 
 func osCaseInsensitive() bool {

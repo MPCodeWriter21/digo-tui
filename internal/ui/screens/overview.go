@@ -24,6 +24,7 @@ type OverviewOptions struct {
 	Filters  filters.Set
 	TopN     int
 
+	Rules                     analyzer.DuplicateRules
 	Strategy                  analyzer.DuplicateStrategy
 	SampleSize                int64
 	MinSize                   int64
@@ -330,6 +331,7 @@ func (s OverviewScreen) startScan() tea.Cmd {
 			Workers:                   options.Workers,
 			Filters:                   options.Filters,
 			TopN:                      options.TopN,
+			Rules:                     options.Rules,
 			Strategy:                  options.Strategy,
 			SampleSize:                options.SampleSize,
 			MinSize:                   options.MinSize,

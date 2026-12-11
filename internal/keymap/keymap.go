@@ -92,6 +92,7 @@ var screens = []Screen{
 		{Action: "scan", Description: "start scan", Defaults: []string{"enter", "s"}},
 		{Action: "cancel", Description: "cancel scan", Defaults: []string{"c"}},
 		{Action: "min_size", Description: "minimum size", Defaults: []string{"m", "min"}},
+		{Action: "rules", Description: "edit duplicate rules", Defaults: []string{"R"}},
 		{Action: "move_down", Description: "move down", Defaults: []string{"j", "down"}},
 		{Action: "move_up", Description: "move up", Defaults: []string{"k", "up"}},
 		{Action: "first", Description: "first row", Defaults: []string{"g", "home"}},

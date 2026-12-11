@@ -128,6 +128,36 @@ content probes; see [INFO.md](INFO.md).
 | `media-name` | media class + normalized title | no |
 | `media-name-fuzzy` | `media-name` plus similar titles per media class | no |
 
+### Composable rules
+
+The single strategy is a shortcut for one rule group. `duplicates.rules`
+replaces it with an ordered list of groups in disjunctive normal form: clauses
+inside one group are AND-ed and the groups themselves are OR-ed. Each existing
+strategy is available as a clause:
+
+| Clause | Matches |
+| --- | --- |
+| `size` | the same size |
+| `size-samples` | the same size and the same sample SHA-256 |
+| `full-hash` | the same size and the same full SHA-256 |
+| `full-bytes` | the same size and byte-identical contents |
+| `name` | the same full name (plus the size when combined with `size`) |
+| `media-name` | the same media class and normalized title |
+| `media-name-fuzzy` | `media-name` plus similar titles per media class |
+
+`size-samples` accepts `sample_bytes` and `media-name-fuzzy` accepts
+`fuzzy_threshold`; zero falls back to the matching `duplicates.*` default.
+Clauses run from cheapest to most expensive, and hashes or byte comparisons are
+cached once per file per run and shared by every group. A group that matches
+only `name` reads nothing. Groups that share a file are merged into one result
+group.
+
+Press `R` in the Duplicates tab to edit the rules: add or remove clauses and
+groups, cycle clause types, edit parameters, and toggle AND/OR between a clause
+and its predecessor. `s` validates the set, writes it to the config file, and
+starts a scan. The Settings tab lists the persisted rules read-only; edit them
+with `R` or in the TOML file. See [KEYBINDINGS.md](KEYBINDINGS.md).
+
 Size-samples reads the whole file when it is at most twice the sample size, so
 small files never produce false matches from an overlapping or missing sample.
 The default sample is 4 KiB per end and the default minimum file size is 4 KiB.

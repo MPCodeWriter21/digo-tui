@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   symlinks, special directories, and scan errors. Section rows open the matching
   detail tab or the file info panel; `analysis.overview_top` sets the row limit.
   The Explorer opens it with `O` or from the analysis menu.
+- Composable duplicate rules: `duplicates.rules` holds rule groups whose
+  clauses are AND-ed while the groups are OR-ed. Each former strategy is a
+  clause type with its own parameters, and a rule editor in the Duplicates tab
+  (`R`) builds, validates, saves, and scans with any combination without
+  editing TOML. Clauses run cheapest first and hashes or byte comparisons are
+  cached once per file and shared by every group. Existing `duplicates.strategy`
+  values keep their behavior.
 - Named theme registry with 13 palettes: the Digo dark and light defaults,
   Catppuccin Mocha and Latte, Dracula, Nord, Gruvbox dark and light, Solarized
   dark and light, Tokyo Night, Atom One Dark, and Monokai.
