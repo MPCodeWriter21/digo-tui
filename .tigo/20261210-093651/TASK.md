@@ -1,6 +1,6 @@
 # Implement batch move with ordered rules and destination templates
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 55
 - TAGS: v1, files, ui, batch
 
