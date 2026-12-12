@@ -14,6 +14,18 @@ func (e FileExplorer) HandleMouse(styles theme.Styles, width, height int, event 
 	if state.deleting {
 		return e, nil
 	}
+	fullWidth, fullHeight := width, height
+	if next, command, handled := e.handleTerminalMouse(styles, fullWidth, fullHeight, event); handled {
+		return next, command
+	}
+	panelWidth, panelHeight, split := e.terminalSplit(fullWidth, fullHeight)
+	if split {
+		if state.term.mode == terminalRight {
+			width = fullWidth - panelWidth
+		} else {
+			height = fullHeight - panelHeight
+		}
+	}
 	if state.menu != nil {
 		return e.handleMenuMouse(styles, width, height, event)
 	}
@@ -57,9 +69,6 @@ func (e FileExplorer) HandleMouse(styles theme.Styles, width, height int, event 
 	}
 	if state.info != nil {
 		return e.handleInfoMouse(styles, width, height, event)
-	}
-	if next, command, handled := e.handleTerminalMouse(styles, width, height, event); handled {
-		return next, command
 	}
 
 	if event.Wheel == 0 && event.Button == MouseButtonBackward {

@@ -113,9 +113,17 @@ func TestHelpReflectsCustomKeymap(t *testing.T) {
 		t.Fatal("custom help key did not open the popup")
 	}
 	view := model.View()
-	for _, want := range []string{"Keyboard shortcuts", "analyze", "w", "f1"} {
+	for _, want := range []string{"Keyboard shortcuts", "f1"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("help missing %q:\n%s", want, view)
+		}
+	}
+	updated, _ = model.Update(runeMessage('G'))
+	model = updated.(Model)
+	view = model.View()
+	for _, want := range []string{"analyze", "w"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("scrolled help missing %q:\n%s", want, view)
 		}
 	}
 }
@@ -316,9 +324,21 @@ func TestHelpShowsActiveTabBindings(t *testing.T) {
 	updated, _ := model.Update(runeMessage('?'))
 	model = updated.(Model)
 	view := model.View()
-	for _, want := range []string{"Keyboard shortcuts", "Explorer", "Global", "analyze", "toggle hidden"} {
+	for _, want := range []string{"Keyboard shortcuts", "Explorer", "Global", "Navigation", "scroll"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("explorer help missing %q: %s", want, view)
+		}
+	}
+	if strings.Contains(view, "analyze / full overview") {
+		t.Fatal("the explorer help started scrolled to the bottom")
+	}
+
+	updated, _ = model.Update(runeMessage('G'))
+	model = updated.(Model)
+	view = model.View()
+	for _, want := range []string{"analyze", "toggle hidden", "Terminal"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("scrolled explorer help missing %q: %s", want, view)
 		}
 	}
 

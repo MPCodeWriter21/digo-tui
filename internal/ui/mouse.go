@@ -133,7 +133,12 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.showHelp {
-		if wheel == 0 && event.Button == tea.MouseButtonLeft {
+		_, maxScroll := m.helpScrollBounds(maxInt(1, m.width-2), m.height-contentChrome)
+		if wheel != 0 {
+			m.helpScroll = clampInt(m.helpScroll+wheel*3, 0, maxScroll)
+			return m, nil
+		}
+		if event.Button == tea.MouseButtonLeft {
 			contentHeight := m.height - contentChrome
 			width := maxInt(1, m.width-2)
 			box := m.renderHelp(width, contentHeight)

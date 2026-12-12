@@ -18,7 +18,7 @@ them.
 | Key | Action |
 | --- | --- |
 | `ctrl+\` (configurable as `explorer.terminal_focus`) | Detach from the shell and return the keyboard to the Explorer |
-| `M` | Minimize the session into the dock, or restore it |
+| `M` or ``ctrl+` `` | Minimize the session into the dock, or restore it |
 | `|` | Cycle the docking mode: floating, bottom, right |
 | `D` | Close the session; a running process asks for confirmation first |
 | `T` | Open the session list |
@@ -34,7 +34,7 @@ The terminal keeps running and repaints in the background while detached.
 | `t` | Start another shell |
 | `ctrl+\` | Focus the active session again |
 | `T` | Open the session list |
-| `M` | Minimize the active session, or restore a minimized one |
+| `M` or ``ctrl+` `` | Minimize the active session, or restore a minimized one |
 | `|` | Cycle the docking mode |
 | `D` | Close the active session |
 
@@ -43,6 +43,11 @@ The terminal keeps running and repaints in the background while detached.
 - `floating` — a centered popup over the listing.
 - `bottom` — a horizontal split below the listing.
 - `right` — a vertical split on the right side.
+
+The two split modes shrink the listing to the free space instead of painting
+over it, so rows, action chips, and footers reflow at every size. `|` cycles
+the three modes. When the window is too small for a readable split, the
+terminal falls back to the floating popup.
 
 `terminal.mode` sets the initial mode. `|` cycles it at runtime. A reloaded
 configuration applies the new mode to the open view.
@@ -81,6 +86,10 @@ The shell starts in the target directory with `TERM=xterm-256color`. A changed
 shell applies to new sessions; existing sessions keep their process.
 
 ## Cleanup
+
+A shell that exits on its own — for example after `exit` — closes its session
+automatically. The pane disappears, the session leaves the dock and the
+session list, and the status line reports the exit. No dead pane stays behind.
 
 Digo closes every pty and shell process when it exits, including minimized
 sessions. Closing a session kills its process, removes it from the list, and

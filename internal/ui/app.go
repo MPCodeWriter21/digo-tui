@@ -47,12 +47,13 @@ type Model struct {
 	notice       string
 	keys         keymap.Map
 
-	catalog  []screens.Descriptor
-	screens  map[screens.ID]screens.Screen
-	active   int
-	width    int
-	height   int
-	showHelp bool
+	catalog    []screens.Descriptor
+	screens    map[screens.ID]screens.Screen
+	active     int
+	width      int
+	height     int
+	showHelp   bool
+	helpScroll int
 
 	mouseEnabled    bool
 	lastClickAt     time.Time
@@ -225,6 +226,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Quit
 	case "?":
+		if !m.showHelp {
+			m.helpScroll = 0
+		}
 		m.showHelp = !m.showHelp
 		return m, nil
 	}
@@ -238,6 +242,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.showHelp {
+		visible, maxScroll := m.helpScrollBounds(maxInt(1, m.width-2), m.height-contentChrome)
+		switch key.String() {
+		case "j", "down":
+			m.helpScroll = clampInt(m.helpScroll+1, 0, maxScroll)
+		case "k", "up":
+			m.helpScroll = clampInt(m.helpScroll-1, 0, maxScroll)
+		case "pgdown", " ":
+			m.helpScroll = clampInt(m.helpScroll+visible, 0, maxScroll)
+		case "pgup":
+			m.helpScroll = clampInt(m.helpScroll-visible, 0, maxScroll)
+		case "g", "home":
+			m.helpScroll = 0
+		case "G", "end":
+			m.helpScroll = maxScroll
+		}
 		return m, nil
 	}
 
@@ -453,79 +472,85 @@ func (m Model) renderHelp(width, height int) string {
 	}
 	textWidth := maxInt(12, boxWidth-4)
 
+	visible, maxScroll := m.helpScrollBounds(width, height)
+	lines := m.helpLines(textWidth, descriptor.Title)
+	scroll := clampInt(m.helpScroll, 0, maxScroll)
+	end := scroll + visible
+	if end > len(lines) {
+		end = len(lines)
+	}
+	window := append([]string(nil), lines[scroll:end]...)
+
+	footer := "j/k or wheel scroll  ·  ? / esc close"
+	if maxScroll > 0 {
+		footer = fmt.Sprintf("j/k or wheel scroll  %d-%d/%d  ·  ? / esc close",
+			scroll+1, end, len(lines))
+	}
+	window = append(window, "", m.styles.Muted.Render(truncateRight(footer, textWidth)))
+	return m.styles.Popup.Width(boxWidth).Render(strings.Join(window, "\n"))
+}
+
+// helpScrollBounds reports how many content rows fit and the last useful
+// scroll offset.
+func (m Model) helpScrollBounds(width, height int) (int, int) {
+	descriptor, _ := screens.Lookup(m.activeID())
+	boxWidth := width - 6
+	if boxWidth > 74 {
+		boxWidth = 74
+	}
+	if boxWidth < 24 {
+		boxWidth = maxInt(16, width-2)
+	}
+	textWidth := maxInt(12, boxWidth-4)
+	visible := height - 4
+	if visible < 1 {
+		visible = 1
+	}
+	total := len(m.helpLines(textWidth, descriptor.Title))
+	return visible, maxInt(0, total-visible)
+}
+
+// helpLines builds the full help body: a heading per section and one row per
+// binding. Sections keep the order in which they first appear.
+func (m Model) helpLines(width int, title string) []string {
 	lines := []string{
-		m.styles.Title.Render(truncateRight("Keyboard shortcuts · "+descriptor.Title, textWidth)),
-		"",
-		m.styles.Muted.Bold(true).Render("Global"),
+		m.styles.Title.Render(truncateRight("Keyboard shortcuts · "+title, width)),
 	}
-	globalKeyWidth := 19
-	globalDescWidth := maxInt(8, textWidth-globalKeyWidth-3)
-	for _, item := range globalHelp(m.keys) {
-		lines = append(lines, m.helpRow(item.Keys, item.Description, globalKeyWidth, globalDescWidth))
-	}
+	lines = append(lines, m.helpSection("Global", globalHelp(m.keys), width)...)
 
 	bindings := []screens.HelpBinding(nil)
 	if provider, ok := m.current().(screens.HelpProvider); ok {
 		bindings = provider.Bindings()
 	}
-	lines = append(lines, "", m.styles.Muted.Bold(true).Render(descriptor.Title))
 	if len(bindings) == 0 {
-		lines = append(lines, "  "+m.styles.Muted.Render("No screen-specific shortcuts yet."))
-	} else {
-		keyWidth := 15
-		descWidth := 15
-		if textWidth >= 2*(keyWidth+descWidth+3) {
-			lines = append(lines, m.helpGrid(bindings, keyWidth, descWidth)...)
-		} else {
-			descWidth = maxInt(8, textWidth-keyWidth-3)
-			for _, item := range bindings {
-				lines = append(lines, m.helpRow(item.Keys, item.Description, keyWidth, descWidth))
-			}
-		}
-	}
-
-	lines = append(lines,
-		"",
-		m.styles.Muted.Render(truncateRight("? or esc closes this help.", textWidth)),
-	)
-	lines = compactHelp(lines, height-2)
-	return m.styles.Popup.Width(boxWidth).Render(strings.Join(lines, "\n"))
-}
-
-// compactHelp removes blank lines and trims trailing rows when the popup would
-// not fit the content area.
-func compactHelp(lines []string, maxLines int) []string {
-	if maxLines < 1 {
-		maxLines = 1
-	}
-	if len(lines) <= maxLines {
+		lines = append(lines, "", "  "+m.styles.Muted.Render("No screen-specific shortcuts yet."))
 		return lines
 	}
-	compact := make([]string, 0, len(lines))
-	for _, line := range lines {
-		if line != "" {
-			compact = append(compact, line)
+	groups := make([]string, 0, 4)
+	byGroup := make(map[string][]screens.HelpBinding)
+	for _, item := range bindings {
+		group := item.Group
+		if group == "" {
+			group = title
 		}
+		if _, seen := byGroup[group]; !seen {
+			groups = append(groups, group)
+		}
+		byGroup[group] = append(byGroup[group], item)
 	}
-	if len(compact) > maxLines {
-		compact = compact[:maxLines]
+	for _, group := range groups {
+		lines = append(lines, m.helpSection(group, byGroup[group], width)...)
 	}
-	return compact
+	return lines
 }
 
-// helpGrid lays bindings out in two columns, filling the left column first.
-func (m Model) helpGrid(bindings []screens.HelpBinding, keyWidth, descWidth int) []string {
-	rows := (len(bindings) + 1) / 2
-	columnWidth := keyWidth + descWidth + 3
-	lines := make([]string, rows)
-	for index, item := range bindings {
-		row := index % rows
-		cell := m.helpRow(item.Keys, item.Description, keyWidth, descWidth)
-		if index < rows {
-			lines[row] = padVisible(cell, columnWidth)
-		} else {
-			lines[row] += cell
-		}
+// helpSection renders one heading and its rows.
+func (m Model) helpSection(title string, items []screens.HelpBinding, width int) []string {
+	keyWidth := 19
+	descWidth := maxInt(8, width-keyWidth-3)
+	lines := []string{"", m.styles.Muted.Bold(true).Render(title)}
+	for _, item := range items {
+		lines = append(lines, m.helpRow(item.Keys, item.Description, keyWidth, descWidth))
 	}
 	return lines
 }
@@ -536,17 +561,23 @@ func (m Model) helpRow(keys, description string, keyWidth, descWidth int) string
 		m.styles.HelpDesc.Render(truncateRight(description, descWidth))
 }
 
-func padVisible(text string, width int) string {
-	if current := lipgloss.Width(text); current < width {
-		return text + strings.Repeat(" ", width-current)
+func clampInt(value, low, high int) int {
+	if high < low {
+		high = low
 	}
-	return text
+	if value < low {
+		return low
+	}
+	if value > high {
+		return high
+	}
+	return value
 }
 
 func (m Model) renderFooter() string {
 	hints := "tab/1-7 screens  ? help  q quit"
 	if m.showHelp {
-		hints = "? / esc close help  q quit"
+		hints = "j/k scroll  ? / esc close help"
 	}
 	if lipgloss.Width(hints) > m.width {
 		hints = "? help  q quit"

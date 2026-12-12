@@ -7,9 +7,12 @@ import (
 )
 
 // HelpBinding is one keyboard shortcut shown in the help popup and the docs.
+// Group names the section the row belongs to; an empty group uses the screen
+// title.
 type HelpBinding struct {
 	Keys        string
 	Description string
+	Group       string
 }
 
 // HelpProvider is implemented by screens that expose their own shortcuts. The

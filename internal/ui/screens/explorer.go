@@ -191,30 +191,35 @@ func (e FileExplorer) Init() tea.Cmd {
 func (e FileExplorer) Bindings() []HelpBinding {
 	keys := e.state.options.Keys
 	return []HelpBinding{
-		{Keys: HelpKeys(keys, "explorer", "open", "enter_dir"), Description: "open entry"},
-		{Keys: HelpKeys(keys, "explorer", "parent"), Description: "go to parent"},
-		{Keys: HelpKeys(keys, "explorer", "move_down", "move_up"), Description: "move down / up"},
-		{Keys: HelpKeys(keys, "explorer", "first", "last"), Description: "first / last"},
-		{Keys: HelpKeys(keys, "explorer", "filter"), Description: "filter by name"},
-		{Keys: HelpKeys(keys, "explorer", "find_name", "find_content"), Description: "find names / contents"},
-		{Keys: HelpKeys(keys, "explorer", "jump"), Description: "jump to path"},
-		{Keys: HelpKeys(keys, "explorer", "select"), Description: "select entry"},
-		{Keys: HelpKeys(keys, "explorer", "sizes"), Description: "dir sizes"},
-		{Keys: HelpKeys(keys, "explorer", "copy_path", "copy_selected"), Description: "copy path(s)"},
-		{Keys: HelpKeys(keys, "explorer", "select_all", "clear", "invert"), Description: "all / clear / invert"},
-		{Keys: HelpKeys(keys, "explorer", "reveal"), Description: "reveal"},
-		{Keys: HelpKeys(keys, "explorer", "analysis", "overview"), Description: "analyze / full overview"},
-		{Keys: HelpKeys(keys, "explorer", "rename", "move", "undo"), Description: "batch rename / move / undo last batch"},
-		{Keys: HelpKeys(keys, "explorer", "rename_file", "new_folder", "new_file"), Description: "rename / new folder / new file"},
-		{Keys: HelpKeys(keys, "explorer", "copy_files", "cut_files", "paste"), Description: "copy / cut / paste files"},
-		{Keys: HelpKeys(keys, "explorer", "edit", "info", "terminal"), Description: "edit / info / shell"},
-		{Keys: HelpKeys(keys, "explorer", "extend_up", "extend_down"), Description: "select a range"},
-		{Keys: HelpKeys(keys, "explorer", "history_back", "history_forward", "home"), Description: "back / forward / home"},
-		{Keys: HelpKeys(keys, "explorer", "delete"), Description: "delete selected"},
-		{Keys: HelpKeys(keys, "explorer", "hidden"), Description: "toggle hidden"},
-		{Keys: HelpKeys(keys, "explorer", "sort", "reverse"), Description: "sort / reverse"},
-		{Keys: HelpKeys(keys, "explorer", "refresh"), Description: "reload"},
-		{Keys: HelpKeys(keys, "explorer", "terminal_focus", "terminal_switch", "terminal_minimize", "terminal_close", "terminal_split"), Description: "terminal sessions"},
+		{Group: "Navigation", Keys: HelpKeys(keys, "explorer", "move_down", "move_up"), Description: "move down / up"},
+		{Group: "Navigation", Keys: HelpKeys(keys, "explorer", "first", "last"), Description: "first / last"},
+		{Group: "Navigation", Keys: HelpKeys(keys, "explorer", "open", "enter_dir"), Description: "open entry / enter directory"},
+		{Group: "Navigation", Keys: HelpKeys(keys, "explorer", "parent"), Description: "go to parent"},
+		{Group: "Navigation", Keys: HelpKeys(keys, "explorer", "jump"), Description: "jump to path"},
+		{Group: "Navigation", Keys: HelpKeys(keys, "explorer", "history_back", "history_forward", "home"), Description: "back / forward / home"},
+		{Group: "Navigation", Keys: HelpKeys(keys, "explorer", "refresh"), Description: "reload"},
+		{Group: "Selection", Keys: HelpKeys(keys, "explorer", "select"), Description: "select entry"},
+		{Group: "Selection", Keys: HelpKeys(keys, "explorer", "select_all", "clear", "invert"), Description: "all / clear / invert"},
+		{Group: "Selection", Keys: HelpKeys(keys, "explorer", "extend_up", "extend_down"), Description: "extend the selection"},
+		{Group: "Selection", Keys: HelpKeys(keys, "explorer", "extend_home", "extend_end"), Description: "extend to first / last"},
+		{Group: "Selection", Keys: HelpKeys(keys, "explorer", "copy_path", "copy_selected"), Description: "copy path(s)"},
+		{Group: "Files", Keys: HelpKeys(keys, "explorer", "copy_files", "cut_files", "paste"), Description: "copy / cut / paste files"},
+		{Group: "Files", Keys: HelpKeys(keys, "explorer", "rename_file", "new_folder", "new_file"), Description: "rename / new folder / new file"},
+		{Group: "Files", Keys: HelpKeys(keys, "explorer", "rename", "move", "undo"), Description: "batch rename / move / undo"},
+		{Group: "Files", Keys: HelpKeys(keys, "explorer", "delete"), Description: "delete selected"},
+		{Group: "Files", Keys: HelpKeys(keys, "explorer", "edit", "info"), Description: "edit / file info"},
+		{Group: "Files", Keys: HelpKeys(keys, "explorer", "reveal"), Description: "reveal in the file manager"},
+		{Group: "View", Keys: HelpKeys(keys, "explorer", "filter"), Description: "filter by name"},
+		{Group: "View", Keys: HelpKeys(keys, "explorer", "find_name", "find_content"), Description: "find names / contents"},
+		{Group: "View", Keys: HelpKeys(keys, "explorer", "sizes"), Description: "dir sizes"},
+		{Group: "View", Keys: HelpKeys(keys, "explorer", "hidden"), Description: "toggle hidden"},
+		{Group: "View", Keys: HelpKeys(keys, "explorer", "sort", "reverse"), Description: "sort / reverse"},
+		{Group: "Analysis", Keys: HelpKeys(keys, "explorer", "analysis", "overview"), Description: "analyze / full overview"},
+		{Group: "Terminal", Keys: HelpKeys(keys, "explorer", "terminal"), Description: "open a shell here"},
+		{Group: "Terminal", Keys: HelpKeys(keys, "explorer", "terminal_focus"), Description: "focus or detach the terminal"},
+		{Group: "Terminal", Keys: HelpKeys(keys, "explorer", "terminal_minimize"), Description: "minimize or restore"},
+		{Group: "Terminal", Keys: HelpKeys(keys, "explorer", "terminal_split"), Description: "cycle docking"},
+		{Group: "Terminal", Keys: HelpKeys(keys, "explorer", "terminal_switch", "terminal_close"), Description: "sessions / close"},
 	}
 }
 
@@ -295,6 +300,7 @@ func (e FileExplorer) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		if e.state.options.Terminals == nil {
 			return e, nil
 		}
+		e.reapTerminals()
 		return e, waitForTerminal(e.state.options.Terminals)
 	}
 
@@ -388,6 +394,9 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	}
 	if state.analysisMenu {
 		return e.handleAnalysisKey(key)
+	}
+	if action := e.terminalActionForKey(key.String()); action != "" {
+		return e.runTerminalAction(action)
 	}
 
 	switch state.options.Keys.Resolve("explorer", key.String()) {
@@ -491,14 +500,6 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return e.openInfo()
 	case "t":
 		return e.openTerminal()
-	case "T":
-		return e.openTerminalSwitcher()
-	case "M":
-		return e.toggleTerminalMinimize()
-	case "D":
-		return e.closeActiveTerminal()
-	case "|":
-		return e.cycleTerminalMode()
 	case "C":
 		return e.storeClipboard(false)
 	case "X":
@@ -1254,6 +1255,17 @@ func (s *explorerState) finishDelete(event deleteDoneEvent) {
 func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 	width = clampWidth(width)
 	state := e.state
+	fullWidth, fullHeight := width, height
+	panelWidth, panelHeight, split := e.terminalSplit(fullWidth, fullHeight)
+	splitWidth, splitHeight := fullWidth, fullHeight
+	if split {
+		if state.term.mode == terminalRight {
+			splitWidth = fullWidth - panelWidth
+		} else {
+			splitHeight = fullHeight - panelHeight
+		}
+	}
+	width, height = splitWidth, splitHeight
 
 	header := fmt.Sprintf("Path: %s  Sort: %s %s  Hidden: %s",
 		state.cwd, state.sort.Label(), state.directionLabel(), onOff(state.showHidden))
@@ -1321,15 +1333,18 @@ func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 	if state.menu != nil {
 		view = e.explorerMenuView(styles, view, width, height)
 	}
-	if state.term != nil && state.term.visible && e.terminalActiveVisible() {
-		view = e.renderTerminalOverlay(styles, view, width, height)
+	switch {
+	case split:
+		view = e.joinTerminalSplit(styles, view, splitWidth, splitHeight, panelWidth, panelHeight)
+	case state.term != nil && state.term.visible && e.terminalActiveVisible():
+		view = e.renderTerminalOverlay(styles, view, fullWidth, fullHeight)
 	}
 	if state.term != nil && state.term.switcher {
-		box := e.renderTerminalSwitcher(styles, width, height)
-		view = overlay.Center(view, box, width, height)
+		box := e.renderTerminalSwitcher(styles, fullWidth, fullHeight)
+		view = overlay.Center(view, box, fullWidth, fullHeight)
 	}
 	if state.term != nil && state.term.confirmClose {
-		view = overlay.Center(view, e.renderTerminalClose(styles, width, height), width, height)
+		view = overlay.Center(view, e.renderTerminalClose(styles, fullWidth, fullHeight), fullWidth, fullHeight)
 	}
 	return view
 }

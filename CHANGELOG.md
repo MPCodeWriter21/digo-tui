@@ -14,11 +14,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   through a terminal emulator with bounded scrollback, dock as a floating
   popup, a bottom split, or a right split (`|`), run in parallel with numbered
   IDs, switch from a session list that shows the shell, state, directory, and
-  last output line, and keep running while minimized into footer chips. A
+  last output line, and keep running while minimized into footer chips. Split
+  modes shrink the listing to the free space instead of painting over it. A
   focused session receives every key, including `q`, `tab`, and digits;
-  `ctrl+\` detaches. Closing a running session asks first, and every pty and
-  process is killed on exit. `terminal.shell`, `terminal.mode`, and
-  `terminal.scrollback` configure it. See [docs/TERMINAL.md](docs/TERMINAL.md).
+  `ctrl+\` detaches and focuses it again, and `M` or ``ctrl+` `` minimizes or
+  restores it without detaching first. A shell that exits after `exit` closes
+  its pane automatically instead of leaving a dead screen. Closing a running
+  session asks first, and every pty and process is killed on exit.
+  `terminal.shell`, `terminal.mode`, and `terminal.scrollback` configure it.
+  See [docs/TERMINAL.md](docs/TERMINAL.md).
+- The help popup splits shortcuts into titled sections and scrolls with `j`/
+  `k`, arrows, `pgup`/`pgdown`, `home`/`end`, and the wheel, so the full list
+  stays readable in small terminals.
 - Settings opens the loaded TOML file in `$VISUAL`, then `$EDITOR`, with `E`
   (configurable as `settings.edit_file`). A missing file is created from the
   form first, the TUI suspends while the editor runs, and a successful exit

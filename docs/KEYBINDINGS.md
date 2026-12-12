@@ -2,7 +2,8 @@
 
 Every tab has its own shortcut list. Press `?` to open a floating help popup
 over the current screen; the popup shows global shortcuts and the active tab's
-shortcuts. Press `?` or `esc` to close it.
+shortcuts in titled sections. It scrolls with `j`/`k`, the arrows, `pgup`/
+`pgdown`, `home`/`end`, or the wheel. Press `?` or `esc` to close it.
 
 ## Global
 
@@ -109,7 +110,8 @@ configurable.
 | `i` | Open the file info panel |
 | `t` | Start a shell in the focused directory |
 | `ctrl+\` | Focus or detach the terminal |
-| `T` / `M` / `D` | Session list / minimize / close the terminal |
+| `M` / ``ctrl+` `` | Minimize the terminal, or restore it |
+| `T` / `D` | Session list / close the terminal |
 | `|` | Cycle the terminal docking mode |
 | `o` | Reveal the focused entry in the file manager |
 | `/` | Filter the current listing by name |

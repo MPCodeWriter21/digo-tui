@@ -66,7 +66,7 @@ var screens = []Screen{
 		{Action: "terminal", Description: "open a shell here", Defaults: []string{"t"}},
 		{Action: "terminal_focus", Description: "focus or detach the terminal", Defaults: []string{"ctrl+\\"}},
 		{Action: "terminal_switch", Description: "list terminal sessions", Defaults: []string{"T"}},
-		{Action: "terminal_minimize", Description: "minimize or restore the terminal", Defaults: []string{"M"}},
+		{Action: "terminal_minimize", Description: "minimize or restore the terminal", Defaults: []string{"M", "ctrl+`"}},
 		{Action: "terminal_close", Description: "close the terminal", Defaults: []string{"D"}},
 		{Action: "terminal_split", Description: "cycle terminal docking", Defaults: []string{"|"}},
 		{Action: "copy_files", Description: "copy files", Defaults: []string{"C"}},

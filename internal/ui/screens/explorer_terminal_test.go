@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/pty"
@@ -219,7 +220,7 @@ func TestExplorerTerminalCloseConfirmsRunningProcess(t *testing.T) {
 	}
 }
 
-func TestExplorerTerminalExitedSessionShowsStatus(t *testing.T) {
+func TestExplorerTerminalExitClosesSession(t *testing.T) {
 	screen, manager, started := terminalExplorer(t, "floating")
 	defer manager.CloseAll()
 
@@ -232,9 +233,76 @@ func TestExplorerTerminalExitedSessionShowsStatus(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	view := waitView(t, screen, "exited")
-	if !strings.Contains(view, "Process exited") {
-		t.Fatalf("view missing the exit hint:\n%s", view)
+	next, _ := screen.Update(terminalWakeMsg{})
+	screen = next
+	if len(manager.List()) != 0 {
+		t.Fatalf("exited session still listed: %+v", manager.List())
+	}
+	explorer := screen.(FileExplorer)
+	if explorer.state.term.focused || explorer.state.term.visible {
+		t.Fatal("exited session stayed focused")
+	}
+	if !strings.Contains(explorer.state.status, "exited") {
+		t.Fatalf("status = %q", explorer.state.status)
+	}
+}
+
+func TestExplorerTerminalAttachKey(t *testing.T) {
+	screen, manager, _ := terminalExplorer(t, "floating")
+	defer manager.CloseAll()
+
+	screen = pressRune(t, screen, 't')
+	screen = updateExplorer(t, screen, tea.KeyMsg{Type: tea.KeyCtrlBackslash})
+	if screen.(FileExplorer).CapturesAllKeys() {
+		t.Fatal("detach did not release the keys")
+	}
+	screen = updateExplorer(t, screen, tea.KeyMsg{Type: tea.KeyCtrlBackslash})
+	if !screen.(FileExplorer).CapturesAllKeys() {
+		t.Fatal("the detach key did not focus the terminal again")
+	}
+}
+
+func TestExplorerTerminalMinimizeToggleKey(t *testing.T) {
+	screen, manager, _ := terminalExplorer(t, "floating")
+	defer manager.CloseAll()
+
+	screen = pressRune(t, screen, 't')
+	screen = updateExplorer(t, screen, tea.KeyMsg{Type: tea.KeyCtrlAt})
+	view := waitView(t, screen, "Terminals:")
+	if !strings.Contains(view, "[1 bash]") {
+		t.Fatalf("dock missing the session:\n%s", view)
+	}
+	screen = updateExplorer(t, screen, tea.KeyMsg{Type: tea.KeyCtrlAt})
+	if !screen.(FileExplorer).CapturesAllKeys() {
+		t.Fatal("ctrl+` did not restore the focused session")
+	}
+}
+
+func TestExplorerTerminalRightSplitReflowsListing(t *testing.T) {
+	screen, manager, _ := terminalExplorer(t, "right")
+	defer manager.CloseAll()
+
+	screen = pressRune(t, screen, 't')
+	screen = updateExplorer(t, screen, tea.KeyMsg{Type: tea.KeyCtrlBackslash})
+	explorer := screen.(FileExplorer)
+	view := explorer.View(testStyles(), 100, 30)
+	rect := explorer.state.term.layout.rect
+	if rect.Left <= 0 || rect.Right != 100 {
+		t.Fatalf("right panel rect = %+v", rect)
+	}
+	lines := strings.Split(view, "\n")
+	if len(lines) != 30 {
+		t.Fatalf("view height = %d", len(lines))
+	}
+	plain := ansi.Strip(lines[0])
+	if !strings.Contains(plain, "Explorer") {
+		t.Fatalf("first row = %q", plain)
+	}
+	if strings.Contains(plain[:rect.Left], "│") {
+		t.Fatalf("the listing paints over the terminal panel: %q", plain)
+	}
+	if !strings.Contains(plain[rect.Left:], "╭") {
+		t.Fatalf("terminal border missing at column %d: %q", rect.Left, plain)
 	}
 }
 

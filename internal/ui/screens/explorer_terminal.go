@@ -112,6 +112,30 @@ func (e FileExplorer) terminalActiveVisible() bool {
 	return active != 0 && !ui.minimized[active]
 }
 
+// terminalSplit returns the panel size and whether the active terminal docks
+// beside or below the listing instead of floating over it.
+func (e FileExplorer) terminalSplit(width, height int) (int, int, bool) {
+	ui := e.state.term
+	if ui == nil || e.state.options.Terminals == nil || !ui.visible || !e.terminalActiveVisible() {
+		return 0, 0, false
+	}
+	switch ui.mode {
+	case terminalRight:
+		panelWidth, _ := terminalBoxSize(terminalRight, width, height)
+		if width-panelWidth < 24 {
+			return 0, 0, false
+		}
+		return panelWidth, height, true
+	case terminalBottom:
+		_, panelHeight := terminalBoxSize(terminalBottom, width, height)
+		if height-panelHeight < 8 {
+			return 0, 0, false
+		}
+		return width, panelHeight, true
+	}
+	return 0, 0, false
+}
+
 // terminalView returns the UI state, creating it on first use.
 func (s *explorerState) terminalView() *terminalUI {
 	if s.term == nil {
@@ -163,6 +187,108 @@ func (e FileExplorer) terminalDetachKey() string {
 	return "ctrl+\\"
 }
 
+// terminalActionForKey resolves a key to one of the terminal actions that stay
+// available while the shell is focused. Every configured key works, not just
+// the first default.
+func (e FileExplorer) terminalActionForKey(value string) string {
+	value = terminalKeyValue(value)
+	for _, action := range []string{
+		"terminal_focus", "terminal_minimize", "terminal_switch", "terminal_close", "terminal_split",
+	} {
+		for _, key := range e.state.options.Keys.Keys("explorer", action) {
+			if terminalKeyValue(key) == value {
+				return action
+			}
+		}
+	}
+	return ""
+}
+
+// terminalKeyValue folds Bubble Tea's ctrl+@ into the ctrl+` spelling users
+// write in the config. Both describe the same key code.
+func terminalKeyValue(value string) string {
+	if value == "ctrl+@" {
+		return "ctrl+`"
+	}
+	return value
+}
+
+// runTerminalAction runs a detached terminal action.
+func (e FileExplorer) runTerminalAction(action string) (Screen, tea.Cmd) {
+	switch action {
+	case "terminal_focus":
+		return e, e.focusActiveTerminal()
+	case "terminal_minimize":
+		return e.toggleTerminalMinimize()
+	case "terminal_switch":
+		return e.openTerminalSwitcher()
+	case "terminal_close":
+		return e.closeActiveTerminal()
+	case "terminal_split":
+		return e.cycleTerminalMode()
+	}
+	return e, nil
+}
+
+// focusActiveTerminal restores the active or a minimized session without
+// starting a new shell.
+func (e FileExplorer) focusActiveTerminal() tea.Cmd {
+	state := e.state
+	manager := state.options.Terminals
+	if manager == nil {
+		state.status = "Terminal sessions are not available."
+		return nil
+	}
+	ui := state.terminalView()
+	if id := manager.Active(); id != 0 {
+		ui.focused = true
+		ui.visible = true
+		delete(ui.minimized, id)
+		state.status = fmt.Sprintf("Terminal %d focused.", id)
+		return nil
+	}
+	if id := e.firstMinimized(); id != 0 {
+		return e.focusTerminalSession(id)
+	}
+	state.status = "No terminal session. Press t to start one."
+	return nil
+}
+
+// reapTerminals removes sessions whose process exited, so a shell that quit
+// never leaves a dead pane behind.
+func (e FileExplorer) reapTerminals() {
+	state := e.state
+	manager := state.options.Terminals
+	ui := state.term
+	if manager == nil || ui == nil {
+		return
+	}
+	exited := make([]terminal.Info, 0, 1)
+	for _, info := range manager.List() {
+		if info.Running {
+			continue
+		}
+		exited = append(exited, info)
+	}
+	if len(exited) == 0 {
+		return
+	}
+	wasFocused := ui.focused
+	for _, info := range exited {
+		_ = manager.Close(info.ID)
+		delete(ui.minimized, info.ID)
+	}
+	active := manager.Active()
+	ui.visible = active != 0 && !ui.minimized[active]
+	ui.focused = wasFocused && active != 0
+	latest := exited[len(exited)-1]
+	status := fmt.Sprintf("Terminal %d exited.", latest.ID)
+	if latest.ExitErr != nil {
+		status = fmt.Sprintf("Terminal %d exited: %v.", latest.ID, latest.ExitErr)
+	}
+	state.status = status
+}
+
 // handleTerminalKey routes keys to the focused session or terminal modal. It
 // reports false when the terminal does not own the keyboard.
 func (e FileExplorer) handleTerminalKey(key tea.KeyMsg) (tea.Cmd, bool) {
@@ -177,10 +303,14 @@ func (e FileExplorer) handleTerminalKey(key tea.KeyMsg) (tea.Cmd, bool) {
 		return e.handleTerminalCloseKey(key), true
 	}
 	if ui.focused {
-		if key.String() == e.terminalDetachKey() {
+		if terminalKeyValue(key.String()) == terminalKeyValue(e.terminalDetachKey()) {
 			ui.focused = false
 			e.state.status = "Terminal detached. Press " + e.terminalDetachKey() + " to focus it again."
 			return nil, true
+		}
+		if action := e.terminalActionForKey(key.String()); action != "" {
+			_, command := e.runTerminalAction(action)
+			return command, true
 		}
 		e.forwardTerminalKey(key)
 		return nil, true
@@ -559,32 +689,45 @@ func (e FileExplorer) handleTerminalCloseKey(key tea.KeyMsg) tea.Cmd {
 
 // renderTerminalBox draws the active session in the layout its mode requests.
 func (e FileExplorer) renderTerminalOverlay(styles theme.Styles, base string, width, height int) string {
+	ui := e.state.term
+	if ui == nil {
+		return base
+	}
+	boxWidth, boxHeight := terminalBoxSize(terminalFloating, width, height)
+	box := e.renderTerminalFrame(styles, boxWidth, boxHeight)
+	if box == "" {
+		return base
+	}
+	left, top := terminalBoxOrigin(terminalFloating, width, height, boxWidth, boxHeight)
+	ui.layout.rect = overlay.PlaceBounds(box, width, height, left, top)
+	return overlay.Place(base, box, width, height, left, top)
+}
+
+// renderTerminalFrame draws the active session at an exact outer size. It
+// returns an empty string when there is no live session.
+func (e FileExplorer) renderTerminalFrame(styles theme.Styles, boxWidth, boxHeight int) string {
 	state := e.state
 	manager := state.options.Terminals
-	if manager == nil {
-		return base
+	ui := state.term
+	if manager == nil || ui == nil {
+		return ""
 	}
 	id := manager.Active()
 	if id == 0 {
-		return base
+		return ""
 	}
 	info, ok := manager.Get(id)
 	if !ok {
-		state.term.visible = false
-		state.term.focused = false
-		return base
+		ui.visible = false
+		ui.focused = false
+		return ""
 	}
-	ui := state.term
-	boxWidth, boxHeight := terminalBoxSize(ui.mode, width, height)
 	innerWidth := maxInt(1, boxWidth-6)
 	innerHeight := maxInt(1, boxHeight-4)
 	manager.EnsureSize(id, innerWidth, innerHeight)
 
 	rendered, _ := manager.Render(id)
 	title := fmt.Sprintf("#%d %s · %s", info.ID, terminalShellName(info.Command), info.Dir)
-	if !info.Running {
-		title += " · exited"
-	}
 	title = ansi.Truncate(title, innerWidth, "…")
 	hint := e.terminalHint(info)
 
@@ -593,13 +736,52 @@ func (e FileExplorer) renderTerminalOverlay(styles theme.Styles, base string, wi
 	content = append(content, strings.Split(body, "\n")...)
 	content = append(content, styles.Muted.Render(hint))
 	box := terminalBox(styles, e.terminalBorderColor(styles), content, innerWidth)
-
-	left, top := terminalBoxOrigin(ui.mode, width, height, boxWidth, boxHeight)
-	rect := overlay.PlaceBounds(box, width, height, left, top)
-	ui.layout.rect = rect
 	ui.layout.cols = innerWidth
 	ui.layout.rows = innerHeight
-	return overlay.Place(base, box, width, height, left, top)
+	return box
+}
+
+// joinTerminalSplit puts a docked panel beside or below the listing and records
+// its click rectangle. The base already uses the reduced listing size.
+func (e FileExplorer) joinTerminalSplit(styles theme.Styles, base string, listWidth, listHeight, panelWidth, panelHeight int) string {
+	ui := e.state.term
+	panel := e.renderTerminalFrame(styles, panelWidth, panelHeight)
+	if panel == "" {
+		return base
+	}
+	panelLines := strings.Split(panel, "\n")
+	baseLines := strings.Split(base, "\n")
+	for len(baseLines) < listHeight {
+		baseLines = append(baseLines, "")
+	}
+	baseLines = baseLines[:listHeight]
+
+	if ui.mode == terminalRight {
+		for index := 0; index < listHeight; index++ {
+			panelLine := ""
+			if index < len(panelLines) {
+				panelLine = panelLines[index]
+			}
+			baseLines[index] = padTerminalLine(ansi.Truncate(baseLines[index], listWidth, ""), listWidth) +
+				padTerminalLine(panelLine, panelWidth)
+		}
+		ui.layout.rect = overlay.Rect{
+			Left: listWidth, Top: 0, Right: listWidth + panelWidth, Bottom: listHeight,
+		}
+		return strings.Join(baseLines, "\n")
+	}
+
+	for index := 0; index < panelHeight; index++ {
+		panelLine := ""
+		if index < len(panelLines) {
+			panelLine = panelLines[index]
+		}
+		baseLines = append(baseLines, padTerminalLine(ansi.Truncate(panelLine, listWidth, ""), listWidth))
+	}
+	ui.layout.rect = overlay.Rect{
+		Left: 0, Top: listHeight, Right: listWidth, Bottom: listHeight + panelHeight,
+	}
+	return strings.Join(baseLines, "\n")
 }
 
 // terminalBorderColor dims the frame while the terminal is detached.
@@ -631,9 +813,9 @@ func (e FileExplorer) terminalHint(info terminal.Info) string {
 		return "Process exited. M minimize  D close  T sessions"
 	}
 	if e.state.term.focused {
-		return e.terminalDetachKey() + " detach  M minimize  | dock  D close  T sessions"
+		return e.terminalDetachKey() + " detach  M/ctrl+` minimize  | dock  D close  T sessions"
 	}
-	return e.terminalDetachKey() + " focus  M minimize  | dock  D close  T sessions"
+	return e.terminalDetachKey() + " focus  M/ctrl+` minimize  | dock  D close  T sessions"
 }
 
 // terminalBoxSize returns the outer size of the terminal frame.
