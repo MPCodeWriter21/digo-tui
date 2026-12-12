@@ -27,7 +27,8 @@ Mouse reporting is on by default; set `ui.mouse = false` to turn it off.
 | Click an action chip | Run that chip. Every tab paints one row of `[bracketed]` chips under the status line. |
 | Right click in Explorer | Open the Explorer context menu at the pointer. It offers open, history, parent, reload, analyze, copy path, info, edit, rename, new folder, new file, and delete. `esc` or a click outside closes it. |
 | Mouse back / forward button | Move through the Explorer history. |
-| Click outside a popup | Cancel a delete, rename, or move confirmation, or close help, file info, paste, and prompts. |
+| Click outside a popup | Cancel a delete, rename, or move confirmation, or close help, file info, paste, and prompts. A click outside a focused terminal detaches it. |
+| Click a terminal dock chip | Restore that minimized terminal session. The wheel over the dock restores the first minimized session. |
 | Click a popup action row | Run paste in the paste popup, hash in the file-info popup, or close file info. |
 
 The action chips replace the blank spacer row above each list, so the list
@@ -76,7 +77,7 @@ Action names by screen:
 | Screen | Actions |
 | --- | --- |
 | `global` | `next_screen`, `previous_screen`, `help`, `quit` |
-| `explorer` | `move_down`, `move_up`, `first`, `last`, `open`, `enter_dir`, `parent`, `select`, `select_all`, `invert`, `clear`, `filter`, `find_name`, `find_content`, `jump`, `sizes`, `copy_path`, `copy_selected`, `reveal`, `analysis`, `overview`, `delete`, `rename`, `move`, `undo`, `rename_file`, `new_folder`, `new_file`, `edit`, `info`, `copy_files`, `cut_files`, `paste`, `history_back`, `history_forward`, `home`, `hidden`, `sort`, `reverse`, `refresh`, `extend_up`, `extend_down`, `extend_home`, `extend_end` |
+| `explorer` | `move_down`, `move_up`, `first`, `last`, `open`, `enter_dir`, `parent`, `select`, `select_all`, `invert`, `clear`, `filter`, `find_name`, `find_content`, `jump`, `sizes`, `copy_path`, `copy_selected`, `reveal`, `analysis`, `overview`, `delete`, `rename`, `move`, `undo`, `rename_file`, `new_folder`, `new_file`, `edit`, `info`, `copy_files`, `cut_files`, `paste`, `history_back`, `history_forward`, `home`, `hidden`, `sort`, `reverse`, `refresh`, `extend_up`, `extend_down`, `extend_home`, `extend_end`, `terminal`, `terminal_focus`, `terminal_switch`, `terminal_minimize`, `terminal_close`, `terminal_split` |
 | `overview` | `scan`, `cancel`, `refresh`, `activate`, `move_down`, `move_up`, `first`, `last` |
 | `duplicates` | `scan`, `cancel`, `min_size`, `rules`, `scope`, `select_one_copy`, `select_all_but_newest`, `move_down`, `move_up`, `first`, `last`, `select`, `select_all`, `clear`, `copy_path`, `copy_selected`, `reveal`, `info`, `next_group`, `previous_group`, `delete`, `rename`, `move`, `undo` |
 | `temp` | `scan`, `cancel`, `move_down`, `move_up`, `first`, `last`, `select`, `select_all`, `clear`, `copy_path`, `copy_selected`, `reveal`, `info`, `next_group`, `previous_group`, `delete`, `rename`, `move`, `undo` |
@@ -106,6 +107,10 @@ configurable.
 | `N` / `F` | Create a folder / empty file |
 | `e` | Edit the focused file in `$VISUAL` or `$EDITOR` |
 | `i` | Open the file info panel |
+| `t` | Start a shell in the focused directory |
+| `ctrl+\` | Focus or detach the terminal |
+| `T` / `M` / `D` | Session list / minimize / close the terminal |
+| `|` | Cycle the terminal docking mode |
 | `o` | Reveal the focused entry in the file manager |
 | `/` | Filter the current listing by name |
 | `f` / `c` | Search names / names and contents recursively |
@@ -124,6 +129,11 @@ configurable.
 
 The listing refreshes automatically when the watched directory changes on
 disk; `r` is still the explicit reload.
+
+`t` opens a real shell session in the focused directory. While a terminal is
+focused every key goes to the shell, including `q`, `tab`, and digits;
+`ctrl+\` detaches. See [TERMINAL.md](TERMINAL.md) for sessions, docking, the
+session list, the minimize dock, and cleanup.
 
 `z` starts background walks for every directory in the listing. Rows show a
 placeholder until a size is ready. Finished sizes are cached, so navigation,

@@ -96,6 +96,9 @@ var settingFields = []settingField{
 	{Key: "duplicates.media_tokens", Label: "Media tokens", Kind: settingList, Hint: "comma-separated release tags to strip"},
 	{Key: "temp.use_builtin_patterns", Label: "Builtin temp patterns", Kind: settingBool, Hint: "space toggles the built-in temp-file patterns"},
 	{Key: "temp.patterns", Label: "Temp patterns", Kind: settingList, Hint: "comma-separated extra glob patterns"},
+	{Key: "terminal.shell", Label: "Terminal shell", Kind: settingText, Hint: "shell run by t; empty uses $SHELL or COMSPEC"},
+	{Key: "terminal.mode", Label: "Terminal docking", Kind: settingChoice, Hint: "left/right cycles floating, bottom, and right"},
+	{Key: "terminal.scrollback", Label: "Terminal scrollback", Kind: settingInt, Hint: "lines kept above the screen; 0 uses 2000"},
 	{Key: "delete.use_trash", Label: "Use trash", Kind: settingBool, Hint: "space switches between trash and permanent deletion"},
 	{Key: "keymap", Label: "Keybindings", Kind: settingReadOnly, Hint: "read-only; edit the [keys] tables in the configuration file and restart"},
 }
@@ -105,6 +108,8 @@ var duplicateStrategyChoices = []string{
 }
 
 var duplicateScopeChoices = []string{"files", "directories", "both"}
+
+var terminalModeChoices = []string{"floating", "bottom", "right"}
 
 type settingsState struct {
 	original config.Config
@@ -611,6 +616,10 @@ func (s *settingsState) adjust(field settingField, delta int) {
 		s.form.Duplicates.MinSize = clampInt64(s.form.Duplicates.MinSize+int64(delta)*1024, 0, 1<<40)
 	case "duplicates.fuzzy_threshold":
 		s.form.Duplicates.FuzzyThreshold = clampFloat(s.form.Duplicates.FuzzyThreshold+float64(delta)*0.05, 0, 1)
+	case "terminal.mode":
+		s.form.Terminal.Mode = cycleChoice(s.form.Terminal.Mode, terminalModeChoices, delta)
+	case "terminal.scrollback":
+		s.form.Terminal.Scrollback = clampInt(s.form.Terminal.Scrollback+delta, 0, 100000)
 	default:
 		if field.Kind == settingReadOnly {
 			s.status = s.keyHint()
@@ -647,6 +656,10 @@ func (s *settingsState) editSeed(field settingField) string {
 		return strings.Join(s.form.Duplicates.MediaTokens, ", ")
 	case "temp.patterns":
 		return strings.Join(s.form.Temp.Patterns, ", ")
+	case "terminal.shell":
+		return s.form.Terminal.Shell
+	case "terminal.scrollback":
+		return strconv.Itoa(s.form.Terminal.Scrollback)
 	case "ui.theme_dir":
 		return s.form.UI.ThemeDir
 	}
@@ -696,6 +709,14 @@ func (s *settingsState) commitEdit(field settingField) error {
 		s.form.Duplicates.MediaTokens = splitList(value)
 	case "temp.patterns":
 		s.form.Temp.Patterns = splitList(value)
+	case "terminal.shell":
+		s.form.Terminal.Shell = value
+	case "terminal.scrollback":
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed < 0 {
+			return fmt.Errorf("terminal scrollback must be zero or a positive number")
+		}
+		s.form.Terminal.Scrollback = parsed
 	case "ui.theme_dir":
 		s.form.UI.ThemeDir = value
 	default:
@@ -827,6 +848,21 @@ func (s *settingsState) display(field settingField) string {
 		return onOff(s.form.Temp.UseBuiltinPatterns)
 	case "temp.patterns":
 		return listLabel(s.form.Temp.Patterns)
+	case "terminal.shell":
+		if s.form.Terminal.Shell == "" {
+			return "platform default"
+		}
+		return s.form.Terminal.Shell
+	case "terminal.mode":
+		if s.form.Terminal.Mode == "" {
+			return config.DefaultTerminalMode
+		}
+		return s.form.Terminal.Mode
+	case "terminal.scrollback":
+		if s.form.Terminal.Scrollback == 0 {
+			return fmt.Sprintf("default (%d)", config.DefaultTerminalScrollback)
+		}
+		return strconv.Itoa(s.form.Terminal.Scrollback)
 	case "delete.use_trash":
 		return onOff(s.form.Delete.UseTrash)
 	case "keymap":

@@ -44,6 +44,11 @@ and even function as a file explorer.
   before they are scanned.
 - **Temp/useless file finder** — built-in and custom patterns, empty files
   and directories, broken symlinks.
+- **Terminal sessions** — press `t` in the Explorer to run a real shell in
+  the focused directory with a pty and terminal emulator. Sessions float or
+  split below/right, multiply, switch from a session list, minimize into a
+  footer dock that keeps them running, and close every process on exit. See
+  [docs/TERMINAL.md](docs/TERMINAL.md).
 - **Mouse support** — click tabs and rows, double click to open or inspect,
   wheel to scroll, right click to go up. Set `ui.mouse = false` to restore
   keyboard-only control.
@@ -168,6 +173,7 @@ extensions = ["tmp"]
 - [x] User-configurable keymap per screen
 - [x] Named themes with a live-preview picker and custom palettes
 - [x] Trash-safe deletion on all platforms
+- [x] Embedded terminal sessions with pty, docking, and scrollback
 - [ ] v1.0.0 release binaries (GoReleaser)
 
 Tasks are tracked with [Tigo](https://github.com/MPCodeWriter21/tigo) in

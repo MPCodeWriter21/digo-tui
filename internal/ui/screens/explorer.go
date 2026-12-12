@@ -20,6 +20,7 @@ import (
 	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/reveal"
 	"github.com/MPCodeWriter21/digo-tui/internal/special"
+	"github.com/MPCodeWriter21/digo-tui/internal/terminal"
 	"github.com/MPCodeWriter21/digo-tui/internal/trash"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/overlay"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
@@ -33,6 +34,11 @@ type ExplorerOptions struct {
 	NerdFonts      bool
 	Keys           keymap.Map
 	SaveShowHidden func(bool) error
+	// Terminals runs interactive shells for the Explorer. Nil disables the
+	// terminal actions with a clear status message.
+	Terminals *terminal.Manager
+	// TerminalMode is how a new session docks: floating, bottom, or right.
+	TerminalMode string
 }
 
 type explorerState struct {
@@ -84,6 +90,7 @@ type explorerState struct {
 
 	search searchState
 	menu   *explorerMenu
+	term   *terminalUI
 }
 
 // dirSize is one background directory-size result.
@@ -171,8 +178,14 @@ func NewExplorer(options ExplorerOptions) Screen {
 }
 
 // Init implements Screen. It starts watching the current directory so external
-// changes refresh the listing.
-func (e FileExplorer) Init() tea.Cmd { return e.state.watchCommand() }
+// changes refresh the listing, and wakes the UI when a terminal writes.
+func (e FileExplorer) Init() tea.Cmd {
+	commands := []tea.Cmd{e.state.watchCommand()}
+	if command := waitForTerminal(e.state.options.Terminals); command != nil {
+		commands = append(commands, command)
+	}
+	return tea.Batch(commands...)
+}
 
 // Bindings implements HelpProvider.
 func (e FileExplorer) Bindings() []HelpBinding {
@@ -188,20 +201,20 @@ func (e FileExplorer) Bindings() []HelpBinding {
 		{Keys: HelpKeys(keys, "explorer", "select"), Description: "select entry"},
 		{Keys: HelpKeys(keys, "explorer", "sizes"), Description: "dir sizes"},
 		{Keys: HelpKeys(keys, "explorer", "copy_path", "copy_selected"), Description: "copy path(s)"},
-		{Keys: HelpKeys(keys, "explorer", "select_all", "clear"), Description: "all / clear"},
+		{Keys: HelpKeys(keys, "explorer", "select_all", "clear", "invert"), Description: "all / clear / invert"},
 		{Keys: HelpKeys(keys, "explorer", "reveal"), Description: "reveal"},
 		{Keys: HelpKeys(keys, "explorer", "analysis", "overview"), Description: "analyze / full overview"},
 		{Keys: HelpKeys(keys, "explorer", "rename", "move", "undo"), Description: "batch rename / move / undo last batch"},
 		{Keys: HelpKeys(keys, "explorer", "rename_file", "new_folder", "new_file"), Description: "rename / new folder / new file"},
 		{Keys: HelpKeys(keys, "explorer", "copy_files", "cut_files", "paste"), Description: "copy / cut / paste files"},
-		{Keys: HelpKeys(keys, "explorer", "edit", "info"), Description: "edit in $EDITOR / file info"},
+		{Keys: HelpKeys(keys, "explorer", "edit", "info", "terminal"), Description: "edit / info / shell"},
 		{Keys: HelpKeys(keys, "explorer", "extend_up", "extend_down"), Description: "select a range"},
-		{Keys: HelpKeys(keys, "explorer", "invert"), Description: "invert selection"},
 		{Keys: HelpKeys(keys, "explorer", "history_back", "history_forward", "home"), Description: "back / forward / home"},
 		{Keys: HelpKeys(keys, "explorer", "delete"), Description: "delete selected"},
 		{Keys: HelpKeys(keys, "explorer", "hidden"), Description: "toggle hidden"},
 		{Keys: HelpKeys(keys, "explorer", "sort", "reverse"), Description: "sort / reverse"},
 		{Keys: HelpKeys(keys, "explorer", "refresh"), Description: "reload"},
+		{Keys: HelpKeys(keys, "explorer", "terminal_focus", "terminal_switch", "terminal_minimize", "terminal_close", "terminal_split"), Description: "terminal sessions"},
 	}
 }
 
@@ -277,6 +290,13 @@ func (e FileExplorer) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		}
 		return e, nil
 	}
+	if _, ok := msg.(terminalWakeMsg); ok {
+		// Coalesced wake-ups: one pending repaint is enough.
+		if e.state.options.Terminals == nil {
+			return e, nil
+		}
+		return e, waitForTerminal(e.state.options.Terminals)
+	}
 
 	key, ok := msg.(tea.KeyMsg)
 	if !ok {
@@ -290,6 +310,9 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 	if state.deleting {
 		state.status = "Deletion is in progress..."
 		return e, nil
+	}
+	if command, handled := e.handleTerminalKey(key); handled {
+		return e, command
 	}
 	if state.menu != nil {
 		return e.handleMenuKey(key)
@@ -466,6 +489,16 @@ func (e FileExplorer) handleKey(key tea.KeyMsg) (Screen, tea.Cmd) {
 		return e.openEditor()
 	case "i":
 		return e.openInfo()
+	case "t":
+		return e.openTerminal()
+	case "T":
+		return e.openTerminalSwitcher()
+	case "M":
+		return e.toggleTerminalMinimize()
+	case "D":
+		return e.closeActiveTerminal()
+	case "|":
+		return e.cycleTerminalMode()
 	case "C":
 		return e.storeClipboard(false)
 	case "X":
@@ -1260,6 +1293,12 @@ func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 	}
 
 	lines = append(lines, styles.Muted.Render(truncatePlain(state.footerText(), width)))
+	if dock := e.renderTerminalDock(styles, width); dock != "" {
+		state.term.layout.dockRow = len(lines) - 1
+		lines[len(lines)-1] = dock
+	} else if state.term != nil {
+		state.term.layout.chips = nil
+	}
 	if len(lines) > height {
 		lines = lines[:maxInt(1, height)]
 	}
@@ -1281,6 +1320,16 @@ func (e FileExplorer) View(styles theme.Styles, width, height int) string {
 	}
 	if state.menu != nil {
 		view = e.explorerMenuView(styles, view, width, height)
+	}
+	if state.term != nil && state.term.visible && e.terminalActiveVisible() {
+		view = e.renderTerminalOverlay(styles, view, width, height)
+	}
+	if state.term != nil && state.term.switcher {
+		box := e.renderTerminalSwitcher(styles, width, height)
+		view = overlay.Center(view, box, width, height)
+	}
+	if state.term != nil && state.term.confirmClose {
+		view = overlay.Center(view, e.renderTerminalClose(styles, width, height), width, height)
 	}
 	return view
 }

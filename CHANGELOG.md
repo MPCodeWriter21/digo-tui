@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Embedded terminal sessions: `t` in the Explorer starts a real shell in the
+  focused directory through a unix pty or Windows ConPTY. Sessions render
+  through a terminal emulator with bounded scrollback, dock as a floating
+  popup, a bottom split, or a right split (`|`), run in parallel with numbered
+  IDs, switch from a session list that shows the shell, state, directory, and
+  last output line, and keep running while minimized into footer chips. A
+  focused session receives every key, including `q`, `tab`, and digits;
+  `ctrl+\` detaches. Closing a running session asks first, and every pty and
+  process is killed on exit. `terminal.shell`, `terminal.mode`, and
+  `terminal.scrollback` configure it. See [docs/TERMINAL.md](docs/TERMINAL.md).
 - Settings opens the loaded TOML file in `$VISUAL`, then `$EDITOR`, with `E`
   (configurable as `settings.edit_file`). A missing file is created from the
   form first, the TUI suspends while the editor runs, and a successful exit

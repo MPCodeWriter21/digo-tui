@@ -25,6 +25,13 @@ func ApplyReloaded(screen Screen, reloaded ReloadedConfig) {
 			typed.state.options.ShowHidden = cfg.UI.ShowHidden
 			typed.state.options.NerdFonts = cfg.UI.NerdFonts
 			typed.state.options.Keys = reloaded.Keys
+			typed.state.options.TerminalMode = cfg.Terminal.Mode
+			if typed.state.term != nil {
+				typed.state.term.mode = parseTerminalMode(cfg.Terminal.Mode)
+			}
+			if typed.state.options.Terminals != nil {
+				typed.state.options.Terminals.SetScrollback(cfg.Terminal.Scrollback)
+			}
 		}
 	case OverviewScreen:
 		if typed.state != nil {

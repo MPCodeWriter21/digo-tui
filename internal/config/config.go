@@ -33,6 +33,10 @@ const (
 	defaultStartScreen = "explorer"
 	defaultSampleBytes = 4 * 1024
 	defaultMinBytes    = 4 * 1024
+	// DefaultTerminalScrollback is the session scrollback line limit.
+	DefaultTerminalScrollback = 2000
+	// DefaultTerminalMode is how a new terminal session is docked.
+	DefaultTerminalMode = "floating"
 	// defaultFuzzyThreshold matches analyzer.DefaultFuzzyThreshold without an
 	// import cycle.
 	defaultFuzzyThreshold = 0.85
@@ -77,6 +81,7 @@ type Config struct {
 	Filters     FilterConfig    `toml:"filters"`
 	Temp        TempConfig      `toml:"temp"`
 	Delete      DeleteConfig    `toml:"delete"`
+	Terminal    TerminalConfig  `toml:"terminal"`
 	// Keys overrides the built-in keymap per screen and action. Omitted
 	// actions keep their defaults.
 	Keys map[string]map[string][]string `toml:"keys,omitempty"`
@@ -179,6 +184,18 @@ type DeleteConfig struct {
 	UseTrash bool `toml:"use_trash"`
 }
 
+// TerminalConfig holds interactive shell session defaults.
+type TerminalConfig struct {
+	// Shell is the shell executable. Empty uses $SHELL, then COMSPEC or a
+	// PowerShell/cmd fallback on Windows.
+	Shell string `toml:"shell,omitempty"`
+	// Mode is how a session docks: floating, bottom, or right.
+	Mode string `toml:"mode"`
+	// Scrollback is the number of lines kept above the visible screen. Zero
+	// uses DefaultTerminalScrollback.
+	Scrollback int `toml:"scrollback"`
+}
+
 // Defaults returns the built-in configuration.
 func Defaults() Config {
 	return Config{
@@ -208,6 +225,10 @@ func Defaults() Config {
 		},
 		Delete: DeleteConfig{
 			UseTrash: true,
+		},
+		Terminal: TerminalConfig{
+			Mode:       DefaultTerminalMode,
+			Scrollback: DefaultTerminalScrollback,
 		},
 	}
 }
@@ -287,6 +308,14 @@ func (c Config) Validate() error {
 		if !doublestar.ValidatePattern(trimmed) {
 			problems = append(problems, fmt.Errorf("temp.patterns entry %q is not a valid glob", pattern))
 		}
+	}
+	switch c.Terminal.Mode {
+	case "", "floating", "bottom", "right":
+	default:
+		problems = append(problems, fmt.Errorf("terminal.mode %q must be floating, bottom, or right", c.Terminal.Mode))
+	}
+	if c.Terminal.Scrollback < 0 {
+		problems = append(problems, errors.New("terminal.scrollback must be zero or greater"))
 	}
 	if _, err := c.Filters.Build(); err != nil {
 		problems = append(problems, err)

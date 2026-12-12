@@ -48,6 +48,10 @@ roles and marker rules are documented in [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
 | `N` / `F` | Create a folder / empty file |
 | `e` | Edit the focused file in `$VISUAL` or `$EDITOR` |
 | `i` | Open the file info panel |
+| `t` | Start a shell in the focused directory |
+| `ctrl+\` | Focus or detach the terminal |
+| `T` / `M` / `D` | Terminal session list / minimize / close |
+| `|` | Cycle the terminal docking mode |
 | `o` | Reveal the focused entry in the file manager |
 | `/` | Filter the current listing by name |
 | `f` | Search names recursively below the current directory |
@@ -215,6 +219,17 @@ templates. Rules can be added, removed, and reordered in the popup.
 
 `u` restores the original names or paths from the last successful or partial
 batch operation for the rest of the session.
+
+## Terminal sessions
+
+`t` starts a real shell in the focused directory. Sessions dock as a floating
+popup, a bottom split, or a right split; `|` cycles the mode. While a terminal
+is focused every key goes to the shell, including `q`, `tab`, and digits;
+`ctrl+\` detaches. `T` lists sessions with their shell, state, directory, and
+last output line. `M` minimizes into a footer dock that keeps the shell
+running, and clicking a chip or scrolling over the dock restores it. `D`
+closes the session after a confirmation while its process runs. See
+[TERMINAL.md](TERMINAL.md).
 
 ## Errors
 

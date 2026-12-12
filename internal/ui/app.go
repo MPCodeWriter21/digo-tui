@@ -201,6 +201,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateAll(msg)
 	}
 
+	if !m.showHelp {
+		if capturer, ok := m.current().(screens.KeyCapturer); ok && capturer.CapturesAllKeys() {
+			return m.updateActive(msg)
+		}
+	}
+
 	if key.String() == "ctrl+c" {
 		return m, tea.Quit
 	}

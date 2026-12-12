@@ -14,6 +14,16 @@ the configuration, and the screens.
 `internal/app` is the only package that knows about all the layers. The UI does
 not read configuration files, and the config package does not import the UI.
 
+## Terminal sessions
+
+`internal/app` creates one `terminal.Manager` for the process and passes it to
+the Explorer. A session owns a pty from `internal/pty`, a `cvt` emulator that
+renders its output, and a bounded scrollback buffer. Two goroutines per session
+pump pty output into the emulator and the emulator's encoded input back into
+the pty. The Explorer reads snapshots and forwards keys; it never starts a
+process itself. `Manager.CloseAll` runs on exit and kills every shell.
+
+
 ## Packages
 
 | Package | Responsibility |
@@ -41,6 +51,9 @@ not read configuration files, and the config package does not import the UI.
 | `internal/reveal` | Reveal a path in the desktop file manager. |
 | `internal/filters` | Include/exclude rules by glob, extension, size, and age. |
 | `internal/trash` | OS trash backends, permanent deletion, and cross-volume moves. |
+| `internal/pty` | Pseudo-terminal backends: unix ptys and Windows ConPTY. |
+| `internal/terminal` | Shell session manager, emulator rendering, scrollback, and cleanup. |
+| `internal/pty/ptyfake` | In-memory pty used by manager and UI tests. |
 | `internal/platform` | OS path helpers (`~` expansion, user config dir). |
 | `internal/version` | Build-stamp formatting. |
 

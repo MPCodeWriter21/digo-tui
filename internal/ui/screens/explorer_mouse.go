@@ -58,6 +58,9 @@ func (e FileExplorer) HandleMouse(styles theme.Styles, width, height int, event 
 	if state.info != nil {
 		return e.handleInfoMouse(styles, width, height, event)
 	}
+	if next, command, handled := e.handleTerminalMouse(styles, width, height, event); handled {
+		return next, command
+	}
 
 	if event.Wheel == 0 && event.Button == MouseButtonBackward {
 		return e.navigateHistory(-1)

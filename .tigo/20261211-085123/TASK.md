@@ -1,6 +1,6 @@
 # Add floating and split terminal sessions to the Explorer
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 48
 - TAGS: ui, terminal, explorer, v1
 

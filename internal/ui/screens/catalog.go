@@ -44,6 +44,13 @@ type InputCapturer interface {
 	CapturesTextInput() bool
 }
 
+// KeyCapturer is implemented by screens that forward every key to a child
+// process, such as an embedded terminal. While it reports true the router skips
+// the global quit, help, tab, and digit bindings.
+type KeyCapturer interface {
+	CapturesAllKeys() bool
+}
+
 var catalog = []Descriptor{
 	{
 		ID:          Explorer,

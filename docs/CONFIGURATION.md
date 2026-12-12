@@ -47,6 +47,9 @@ project-local file wins over the user file.
 | `temp.use_builtin_patterns` | bool | `true` | Include the built-in temp and backup patterns. |
 | `temp.patterns` | string list | `[]` | Extra glob patterns. Patterns without a slash match names; patterns with a slash match relative paths. |
 | `delete.use_trash` | bool | `true` | Send deletions to the OS trash instead of deleting permanently. |
+| `terminal.shell` | string | `""` | Shell executable for `t`. Empty uses `$SHELL`, then `%COMSPEC%` or the PowerShell/cmd fallback. See [TERMINAL.md](TERMINAL.md). |
+| `terminal.mode` | string | `"floating"` | Where a new terminal docks: `floating`, `bottom`, or `right`. `|` cycles it at runtime. |
+| `terminal.scrollback` | int | `2000` | Lines kept above the visible terminal screen. `0` uses 2000. |
 | `keys.<screen>.<action>` | string list | built-in | Replace one action's keys. Omitted actions keep their defaults. See [KEYBINDINGS.md](KEYBINDINGS.md) for screen and action names. |
 
 Each filter rule accepts these optional fields; an empty rule matches nothing:
@@ -116,6 +119,11 @@ patterns = ["*.cache", "**/scratch/*"]
 
 [delete]
 use_trash = true
+
+[terminal]
+# shell = "/bin/zsh"
+mode = "floating"
+scrollback = 2000
 
 [keys.global]
 quit = ["ctrl+q"]

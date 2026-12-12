@@ -14,6 +14,7 @@ import (
 	"github.com/MPCodeWriter21/digo-tui/internal/config"
 	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/platform"
+	"github.com/MPCodeWriter21/digo-tui/internal/terminal"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/screens"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
@@ -133,6 +134,12 @@ func Run(opts Options) error {
 		return saveConfig(next)
 	}
 
+	terminals := terminal.NewManager(terminal.Options{
+		Shell:      terminalShell(cfg.Terminal.Shell),
+		Scrollback: cfg.Terminal.Scrollback,
+	})
+	defer terminals.CloseAll()
+
 	model := ui.New(ui.Options{
 		StartPath:   startPath,
 		ConfigPath:  location.WritePath,
@@ -145,6 +152,8 @@ func Run(opts Options) error {
 			ShowHidden:     cfg.UI.ShowHidden,
 			NerdFonts:      cfg.UI.NerdFonts,
 			SaveShowHidden: saveShowHidden,
+			Terminals:      terminals,
+			TerminalMode:   cfg.Terminal.Mode,
 		},
 		Overview: screens.OverviewOptions{
 			Root:                      startPath,
@@ -226,6 +235,21 @@ func Run(opts Options) error {
 		return fmt.Errorf("run TUI: %w", err)
 	}
 	return nil
+}
+
+// terminalShell turns the configured shell into argv. An empty value lets the
+// terminal package choose the platform default.
+func terminalShell(value string) []string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil
+	}
+	if strings.HasPrefix(value, "~") || strings.ContainsAny(value, `/\`) {
+		if expanded, err := platform.ExpandPath(value); err == nil {
+			value = expanded
+		}
+	}
+	return []string{value}
 }
 
 func screenIDs() []string {
