@@ -110,7 +110,7 @@ configurable.
 | `i` | Open the file info panel |
 | `t` | Start a shell in the focused directory |
 | `ctrl+\` | Focus or detach the terminal |
-| `M` / ``ctrl+` `` | Minimize the terminal, or restore it |
+| ``alt+` `` | Minimize the terminal, or restore it |
 | `T` / `D` | Session list / close the terminal |
 | `|` | Cycle the terminal docking mode |
 | `o` | Reveal the focused entry in the file manager |
@@ -133,9 +133,11 @@ The listing refreshes automatically when the watched directory changes on
 disk; `r` is still the explicit reload.
 
 `t` opens a real shell session in the focused directory. While a terminal is
-focused every key goes to the shell, including `q`, `tab`, and digits;
-`ctrl+\` detaches. See [TERMINAL.md](TERMINAL.md) for sessions, docking, the
-session list, the minimize dock, and cleanup.
+focused every key goes to the shell, including `q`, `tab`, digits, and the
+plain-key terminal actions such as `T` and `D`; `ctrl+\` detaches. The
+``alt+` `` chord minimizes or restores the pane without detaching, even while
+the shell has the keyboard. See [TERMINAL.md](TERMINAL.md) for sessions,
+docking, the session list, the minimize dock, and cleanup.
 
 `z` starts background walks for every directory in the listing. Rows show a
 placeholder until a size is ready. Finished sizes are cached, so navigation,

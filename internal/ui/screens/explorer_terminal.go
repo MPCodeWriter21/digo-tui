@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/MPCodeWriter21/digo-tui/internal/keymap"
 	"github.com/MPCodeWriter21/digo-tui/internal/terminal"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/overlay"
 	"github.com/MPCodeWriter21/digo-tui/internal/ui/theme"
@@ -187,11 +188,25 @@ func (e FileExplorer) terminalDetachKey() string {
 	return "ctrl+\\"
 }
 
-// terminalActionForKey resolves a key to one of the terminal actions that stay
-// available while the shell is focused. Every configured key works, not just
-// the first default.
+// terminalActionForKey resolves a key to a terminal action for the detached
+// Explorer.
 func (e FileExplorer) terminalActionForKey(value string) string {
+	return e.matchTerminalAction(terminalKeyValue(value), true)
+}
+
+// terminalChordActionForKey resolves only modified keys while the shell owns
+// the keyboard, so typing `M`, `T`, `D`, or `|` still reaches the shell.
+func (e FileExplorer) terminalChordActionForKey(value string) string {
 	value = terminalKeyValue(value)
+	return e.matchTerminalAction(value, false)
+}
+
+// matchTerminalAction scans the configured action keys. Only chord keys match
+// when plain is false.
+func (e FileExplorer) matchTerminalAction(value string, plain bool) string {
+	if !plain && !strings.HasPrefix(value, "ctrl+") && !strings.HasPrefix(value, "alt+") {
+		return ""
+	}
 	for _, action := range []string{
 		"terminal_focus", "terminal_minimize", "terminal_switch", "terminal_close", "terminal_split",
 	} {
@@ -308,7 +323,7 @@ func (e FileExplorer) handleTerminalKey(key tea.KeyMsg) (tea.Cmd, bool) {
 			e.state.status = "Terminal detached. Press " + e.terminalDetachKey() + " to focus it again."
 			return nil, true
 		}
-		if action := e.terminalActionForKey(key.String()); action != "" {
+		if action := e.terminalChordActionForKey(key.String()); action != "" {
 			_, command := e.runTerminalAction(action)
 			return command, true
 		}
@@ -809,13 +824,34 @@ func terminalBox(styles theme.Styles, border lipgloss.TerminalColor, lines []str
 
 // terminalHint describes the keys that work without being sent to the shell.
 func (e FileExplorer) terminalHint(info terminal.Info) string {
-	if !info.Running {
-		return "Process exited. M minimize  D close  T sessions"
-	}
+	detach := e.terminalDetachKey()
 	if e.state.term.focused {
-		return e.terminalDetachKey() + " detach  M/ctrl+` minimize  | dock  D close  T sessions"
+		hint := detach + " detach"
+		if chords := e.terminalMinimizeHint(true); chords != "" {
+			hint += "  " + chords + " minimize"
+		}
+		return hint
 	}
-	return e.terminalDetachKey() + " focus  M/ctrl+` minimize  | dock  D close  T sessions"
+	minimize := e.terminalMinimizeHint(false)
+	if !info.Running {
+		return "Process exited. " + minimize + " minimize  D close  T sessions"
+	}
+	return detach + " focus  " + minimize + " minimize  | dock  D close  T sessions"
+}
+
+// terminalMinimizeHint lists the configured minimize keys for the hint line.
+// chordOnly keeps the ctrl/alt chords that still work while the shell owns the
+// keyboard; plain letters go to the shell.
+func (e FileExplorer) terminalMinimizeHint(chordOnly bool) string {
+	keys := e.state.options.Keys.Keys("explorer", "terminal_minimize")
+	shown := make([]string, 0, len(keys))
+	for _, key := range keys {
+		if chordOnly && !strings.HasPrefix(key, "ctrl+") && !strings.HasPrefix(key, "alt+") {
+			continue
+		}
+		shown = append(shown, keymap.DisplayKey(key))
+	}
+	return strings.Join(shown, "/")
 }
 
 // terminalBoxSize returns the outer size of the terminal frame.

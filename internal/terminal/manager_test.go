@@ -2,7 +2,9 @@ package terminal
 
 import (
 	"errors"
+	"io"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -245,6 +247,65 @@ func TestWaitUnblocksOnClose(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("Wait did not return after CloseAll")
 	}
+}
+
+func TestSessionExitDetectedWhileReadBlocks(t *testing.T) {
+	fake := &stickySession{closed: make(chan struct{})}
+	manager := NewManager(Options{
+		Start: func(spec pty.Spec) (pty.Session, error) {
+			fake.Session = ptyfake.New(spec.Size)
+			return fake, nil
+		},
+	})
+	defer manager.CloseAll()
+
+	info, err := manager.Start(t.TempDir(), 80, 24)
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	fake.Session.(*ptyfake.Session).Exit(errors.New("exit 1"))
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if !manager.Running(info.ID) {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if manager.Running(info.ID) {
+		t.Fatal("the session stayed running after the shell exited")
+	}
+	snapshot, ok := manager.Get(info.ID)
+	if !ok || snapshot.ExitErr == nil {
+		t.Fatalf("exit error not recorded: %+v", snapshot)
+	}
+}
+
+// stickySession models a Windows ConPTY: Wait reports the process exit while
+// the output read keeps blocking until the pty is closed.
+type stickySession struct {
+	pty.Session
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (s *stickySession) Read([]byte) (int, error) {
+	<-s.closed
+	return 0, io.EOF
+}
+
+func (s *stickySession) Kill() error {
+	s.stop()
+	return s.Session.Kill()
+}
+
+func (s *stickySession) Close() error {
+	s.stop()
+	return s.Session.Close()
+}
+
+func (s *stickySession) stop() {
+	s.once.Do(func() { close(s.closed) })
 }
 
 func TestShellNameAndDefaultShell(t *testing.T) {

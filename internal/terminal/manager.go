@@ -323,6 +323,15 @@ func (m *Manager) notify() {
 }
 
 func (m *Manager) readLoop(session *Session) {
+	// Wait runs beside the read loop. A Windows ConPTY keeps the output pipe
+	// open after the shell exits, so waiting only once Read fails would never
+	// notice `exit` and the pane would stay dead forever.
+	go func() {
+		waitErr := session.proc.Wait()
+		session.finish(waitErr)
+		m.notify()
+	}()
+
 	buffer := make([]byte, 32*1024)
 	for {
 		count, err := session.proc.Read(buffer)
@@ -335,9 +344,6 @@ func (m *Manager) readLoop(session *Session) {
 			break
 		}
 	}
-	waitErr := session.proc.Wait()
-	session.finish(waitErr)
-	m.notify()
 }
 
 func (m *Manager) inputLoop(session *Session) {

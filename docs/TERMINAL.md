@@ -11,17 +11,15 @@ Every session gets a number and keeps running when you leave the Explorer tab.
 ## Keys while a terminal is focused
 
 While a terminal is focused, every key goes to the shell — including `q`,
-`tab`, the digits `1`-`9`, and `ctrl+c`. The router does not treat them as tab
-or quit shortcuts. The keys below are handled by Digo before the shell sees
-them.
+`tab`, the digits `1`-`9`, `ctrl+c`, and plain letters such as `T`, `D`, and
+`|`. The router does not treat them as tab, quit, or terminal shortcuts. Only
+the chords below are handled by Digo before the shell sees them. Detach first
+to use the plain-key terminal actions.
 
 | Key | Action |
 | --- | --- |
 | `ctrl+\` (configurable as `explorer.terminal_focus`) | Detach from the shell and return the keyboard to the Explorer |
-| `M` or ``ctrl+` `` | Minimize the session into the dock, or restore it |
-| `|` | Cycle the docking mode: floating, bottom, right |
-| `D` | Close the session; a running process asks for confirmation first |
-| `T` | Open the session list |
+| ``alt+` `` (configurable as `explorer.terminal_minimize`) | Minimize the session into the dock, or restore it |
 
 Press `y` or `enter` to close a running session, and `n` or `esc` to keep it.
 
@@ -34,7 +32,7 @@ The terminal keeps running and repaints in the background while detached.
 | `t` | Start another shell |
 | `ctrl+\` | Focus the active session again |
 | `T` | Open the session list |
-| `M` or ``ctrl+` `` | Minimize the active session, or restore a minimized one |
+| ``alt+` `` | Minimize the active session, or restore a minimized one |
 | `|` | Cycle the docking mode |
 | `D` | Close the active session |
 

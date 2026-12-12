@@ -16,11 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   IDs, switch from a session list that shows the shell, state, directory, and
   last output line, and keep running while minimized into footer chips. Split
   modes shrink the listing to the free space instead of painting over it. A
-  focused session receives every key, including `q`, `tab`, and digits;
-  `ctrl+\` detaches and focuses it again, and `M` or ``ctrl+` `` minimizes or
-  restores it without detaching first. A shell that exits after `exit` closes
-  its pane automatically instead of leaving a dead screen. Closing a running
-  session asks first, and every pty and process is killed on exit.
+  focused session receives every key, including `q`, `tab`, digits, and plain
+  letters such as `T` and `D`; `ctrl+\` detaches and focuses it again.
+  ``alt+` `` minimizes or restores it without detaching, in both the focused
+  and detached states. A shell that exits after `exit` closes its pane
+  automatically instead of leaving a dead screen. Closing a running session
+  asks first, and every pty and process is killed on exit.
   `terminal.shell`, `terminal.mode`, and `terminal.scrollback` configure it.
   See [docs/TERMINAL.md](docs/TERMINAL.md).
 - The help popup splits shortcuts into titled sections and scrolls with `j`/

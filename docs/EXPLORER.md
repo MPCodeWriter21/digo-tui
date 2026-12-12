@@ -50,7 +50,7 @@ roles and marker rules are documented in [SPECIAL_DIRS.md](SPECIAL_DIRS.md).
 | `i` | Open the file info panel |
 | `t` | Start a shell in the focused directory |
 | `ctrl+\` | Focus or detach the terminal |
-| `M` / ``ctrl+` `` | Minimize the terminal, or restore it |
+| ``alt+` `` | Minimize the terminal, or restore it |
 | `T` / `D` | Terminal session list / close |
 | `|` | Cycle the terminal docking mode |
 | `o` | Reveal the focused entry in the file manager |
@@ -227,11 +227,11 @@ batch operation for the rest of the session.
 popup, a bottom split, or a right split; `|` cycles the mode, and split modes
 shrink the listing to the free space instead of covering it. While a terminal
 is focused every key goes to the shell, including `q`, `tab`, and digits;
-`ctrl+\` detaches and focuses it again. `M` or ``ctrl+` `` minimizes into a footer dock
-that keeps the shell running, and clicking a chip or scrolling over the dock
-restores it. `T` lists sessions with their shell, state, directory, and last
-output line. `D` closes the session after a confirmation while its process
-runs, and a shell that exits closes its pane automatically. See
+`ctrl+\` detaches and focuses it again. ``alt+` `` minimizes into a footer
+dock that keeps the shell running, and clicking a chip or scrolling over the
+dock restores it. `T` lists sessions with their shell, state, directory, and
+last output line. `D` closes the session after a confirmation while its
+process runs, and a shell that exits closes its pane automatically. See
 [TERMINAL.md](TERMINAL.md).
 
 ## Errors

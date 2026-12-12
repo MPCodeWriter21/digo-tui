@@ -40,6 +40,11 @@ func terminalExplorer(t *testing.T, mode string) (Screen, *terminal.Manager, *[]
 	return screen, manager, &started
 }
 
+// altBacktick builds the minimize chord as Windows and unix send it.
+func altBacktick() tea.KeyMsg {
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'`'}, Alt: true}
+}
+
 func updateExplorer(t *testing.T, screen Screen, key tea.KeyMsg) Screen {
 	t.Helper()
 	next, _ := screen.Update(key)
@@ -127,7 +132,7 @@ func TestExplorerTerminalMinimizeAndRestore(t *testing.T) {
 
 	screen = pressRune(t, screen, 't')
 	screen = updateExplorer(t, screen, tea.KeyMsg{Type: tea.KeyCtrlBackslash})
-	screen = pressRune(t, screen, 'M')
+	screen = updateExplorer(t, screen, altBacktick())
 	view := waitView(t, screen, "Terminals:")
 	if !strings.Contains(view, "[1 bash]") {
 		t.Fatalf("dock missing the session:\n%s", view)
@@ -136,9 +141,9 @@ func TestExplorerTerminalMinimizeAndRestore(t *testing.T) {
 		t.Fatal("a minimized terminal still captures keys")
 	}
 
-	screen = pressRune(t, screen, 'M')
+	screen = updateExplorer(t, screen, altBacktick())
 	if manager.Active() == 0 || !screen.(FileExplorer).CapturesAllKeys() {
-		t.Fatal("M did not restore the session")
+		t.Fatal("alt+` did not restore the session")
 	}
 }
 
@@ -148,7 +153,7 @@ func TestExplorerTerminalDockMouseRestores(t *testing.T) {
 
 	screen = pressRune(t, screen, 't')
 	screen = updateExplorer(t, screen, tea.KeyMsg{Type: tea.KeyCtrlBackslash})
-	screen = pressRune(t, screen, 'M')
+	screen = updateExplorer(t, screen, altBacktick())
 	if _, err := manager.Get(1); !err {
 		t.Fatal("session disappeared")
 	}
@@ -267,14 +272,26 @@ func TestExplorerTerminalMinimizeToggleKey(t *testing.T) {
 	defer manager.CloseAll()
 
 	screen = pressRune(t, screen, 't')
-	screen = updateExplorer(t, screen, tea.KeyMsg{Type: tea.KeyCtrlAt})
+	screen = updateExplorer(t, screen, altBacktick())
 	view := waitView(t, screen, "Terminals:")
 	if !strings.Contains(view, "[1 bash]") {
 		t.Fatalf("dock missing the session:\n%s", view)
 	}
-	screen = updateExplorer(t, screen, tea.KeyMsg{Type: tea.KeyCtrlAt})
+	screen = updateExplorer(t, screen, altBacktick())
 	if !screen.(FileExplorer).CapturesAllKeys() {
-		t.Fatal("ctrl+` did not restore the focused session")
+		t.Fatal("alt+` did not restore the focused session")
+	}
+}
+
+func TestExplorerTerminalFocusedLettersReachTheShell(t *testing.T) {
+	screen, manager, started := terminalExplorer(t, "floating")
+	defer manager.CloseAll()
+
+	screen = pressRune(t, screen, 't')
+	screen = pressRune(t, screen, 'M')
+	waitInput(t, (*started)[0], "M")
+	if !screen.(FileExplorer).CapturesAllKeys() {
+		t.Fatal("typing M minimized the focused shell")
 	}
 }
 
